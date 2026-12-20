@@ -8,6 +8,7 @@ const sidebarToggle = document.querySelector('.sidebar-toggle');
 const searchButton = document.querySelector('.sidebar-search-button');
 const main = document.querySelector('.main');
 const splitTemplate = main.cloneNode(true);
+splitTemplate.querySelector('.reload-toggle')?.remove();
 const thread = document.querySelector('.thread');
 const composer = document.querySelector('.composer');
 const composerField = document.querySelector('.composer-field');
@@ -308,6 +309,25 @@ async function createRoutine({ text, rule, model, effort }) {
 }
 
 document.querySelector('.sidebar-settings').addEventListener('settings-open', () => settings.open());
+
+document.querySelector('.reload-toggle')?.addEventListener('click', event => {
+  const button = event.currentTarget;
+  if (button.classList.contains('is-reloading')) return;
+  button.classList.add('is-reloading');
+  const full = event.shiftKey && typeof window.openghost?.relaunch === 'function';
+  const light = document.documentElement.dataset.theme === 'light';
+  const label = I18n.t(full ? 'app.relaunching' : 'app.reloading');
+  if (full) {
+    window.openghost.relaunch({ label, light });
+    return;
+  }
+  try { sessionStorage.setItem('openghost.reloading', String(Date.now())); } catch {}
+  if (typeof window.openghost?.reload === 'function') {
+    window.openghost.reload({ label, light }).catch(() => location.reload());
+  } else {
+    location.reload();
+  }
+});
 
 document.querySelector('.sidebar-new-chat').addEventListener('add', () => {
   if (splitView) splitView.newChat();
@@ -641,6 +661,8 @@ if (!window.openghost?.quick && window.openghost?.working) {
 // Read anew for a new language, the page comes back where it was left: in the settings.
 try {
   const page = sessionStorage.getItem('openghost.reopen');
+  const reloadingAt = Number(sessionStorage.getItem('openghost.reloading') || 0);
+  if (reloadingAt) sessionStorage.removeItem('openghost.reloading');
   if (page) {
     sessionStorage.removeItem('openghost.reopen');
     settings.open();
@@ -653,5 +675,11 @@ try {
     still();
     Promise.race([document.fonts?.ready, new Promise(done => setTimeout(done, 600))])
       .then(() => requestAnimationFrame(() => { still(); requestAnimationFrame(() => requestAnimationFrame(() => { still(); window.openghost?.lang?.shown?.(); })); }));
+  } else if (reloadingAt) {
+    const dwell = Math.max(0, 460 - (Date.now() - reloadingAt));
+    Promise.all([
+      Promise.race([document.fonts?.ready, new Promise(done => setTimeout(done, 500))]),
+      new Promise(done => setTimeout(done, dwell)),
+    ]).then(() => requestAnimationFrame(() => requestAnimationFrame(() => { window.openghost?.lang?.shown?.(); })));
   }
 } catch {}
