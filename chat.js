@@ -966,7 +966,7 @@ class Conversation {
   this.folder = null;
   this.model = '';
   this.effort = '';
-  this.speed = 'standard';
+  this.speed = '';
   this.models = null;
   this.slotState = new Map();
   this.messages = [];
@@ -1314,9 +1314,9 @@ class Chat {
    }
   }
   if (slots.length >= MultiChat.MAX_MODELS) return false;
-  const cfg = this.settings.configFor(resolved, '');
+  const cfg = this.settings.draftConfig?.(resolved) || this.settings.configFor(resolved, '');
   const slotId = MultiChat.makeSlotId(slots);
-  slots.push({ id: slotId, model: cfg.id, effort: cfg.effort, speed: 'standard' });
+  slots.push({ id: slotId, model: cfg.id, effort: cfg.effort, speed: cfg.speed });
   return this.saveSlots(conv, slots);
  }
 
@@ -1378,6 +1378,7 @@ class Chat {
   if (!slot) return false;
   const cfg = this.settings.configFor(slot.model, value);
   if (!cfg.efforts?.includes(value)) return false;
+  this.settings.rememberEffort?.(slot.model, value);
   if (slot.effort === value) return true;
   slot.effort = value;
   return this.saveSlots(conv, slots);
@@ -1391,6 +1392,7 @@ class Chat {
   if (!slot) return false;
   const cfg = this.settings.configFor(slot.model, slot.effort);
   if (value === 'fast' && !cfg.fast) return false;
+  this.settings.rememberSpeed?.(slot.model, value);
   if (slot.speed === value) return true;
   slot.speed = value;
   return this.saveSlots(conv, slots);
@@ -1583,6 +1585,8 @@ class Chat {
   const conv = this.active;
   if (!conv || conv.locked || !['ask', 'auto', 'full'].includes(mode)) return false;
   conv.mode = mode;
+  // Full access is a grant for this chat, not a default for future projects.
+  if (mode !== 'full') this.settings.setMode?.(mode);
   if (conv.record) this.library.update(conv.id, { mode });
   this.onModeChange(conv);
   this.onChange();
@@ -1600,8 +1604,9 @@ class Chat {
  config(conv) {
   // Existing chats without the field keep their pre-update preference until it is migrated by load().
   const preferred = conv?.record?.effort || conv?.effort || (conv?.record ? this.settings.legacyEffort : '') || '';
-  const config = this.settings.configFor(this.modelOf(conv), preferred);
-  const wanted = conv?.record?.speed || conv?.speed || 'standard';
+  const id = this.modelOf(conv);
+  const config = !conv?.record && this.settings.draftConfig ? this.settings.draftConfig(id, preferred) : this.settings.configFor(id, preferred);
+  const wanted = conv?.record?.speed || conv?.speed || config.speed || 'standard';
   return { ...config, speed: config.fast && wanted === 'fast' ? 'fast' : 'standard' };
  }
 
@@ -1611,6 +1616,7 @@ class Chat {
   const conv = this.active;
   if (!conv || conv.turn || conv.locked || !['standard', 'fast'].includes(value)) return false;
   if (value === 'fast' && !this.config(conv).fast) return false;
+  this.settings.rememberSpeed?.(this.modelOf(conv), value);
   if (conv.record) {
    if (conv.record.speed === value) return true;
    this.library.update(conv.id, { speed: value });
@@ -1628,6 +1634,7 @@ class Chat {
   if (!conv || conv.turn || conv.locked) return false;
   const config = this.settings.configFor(this.modelOf(conv), value);
   if (!config.efforts?.includes(value)) return false;
+  this.settings.rememberEffort?.(this.modelOf(conv), value);
   if (conv.record) {
    if (conv.record.effort === value) return true;
    this.library.update(conv.id, { effort: value });
@@ -1702,7 +1709,11 @@ class Chat {
   if (!conv || conv.turn || id === this.modelOf(conv)) return;
   const from = this.modelOf(conv);
   if (conv.record) this.library.update(conv.id, { model: id });
-  else conv.model = id;
+  else {
+   conv.model = id;
+   conv.effort = '';
+   conv.speed = '';
+  }
   this.settings.setModel(id);
   this.onChange();
   this.ruleModel(conv, from, id);
@@ -1828,9 +1839,10 @@ class Chat {
   const draft = this.draft && (this.draft.kind || '') === wantKind ? this.draft : this.newDraft();
   draft.kind = wantKind;
   draft.folder = plain ? null : folder;
+  draft.mode = this.settings.mode;
   draft.model = this.settings.resolve();
   draft.effort = '';
-  draft.speed = 'standard';
+  draft.speed = '';
   draft.models = null;
   draft.slotState = new Map();
   this.opening++;
