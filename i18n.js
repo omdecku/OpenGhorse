@@ -33,6 +33,7 @@ const STRINGS = {
   'chat.you': 'You:',
   'chat.rename': 'Rename',
   'chat.fork': 'Fork chat',
+  'chat.export': 'Export Markdown',
   'fork.from': 'Forked from {name}',
   'chat.more': 'More',
   'ask.label': 'A question from the agent',

@@ -34,6 +34,7 @@ window.I18nMore.pt = {
  'chat.you': 'Você:',
  'chat.rename': 'Renomear',
  'chat.fork': 'Bifurcar chat',
+ 'chat.export': 'Exportar Markdown',
  'fork.from': 'Bifurcado de {name}',
  'chat.more': 'Mais',
  'ask.label': 'Pergunta do agente',

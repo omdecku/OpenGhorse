@@ -30,6 +30,7 @@
  'chat.you': 'Vous :',
  'chat.rename': 'Renommer',
  'chat.fork': 'Bifurquer le chat',
+ 'chat.export': 'Exporter en Markdown',
  'fork.from': 'Bifurqué de « {name} »',
  'chat.more': 'Plus',
  'ask.label': 'Une question de l’agent',

@@ -130,7 +130,7 @@ function place(parent, children) {
 }
 
 class ChatList {
- constructor({ root, library, chat, onNewFolder, onNewChat, onLock, onNewRoutine = null, onSkills = null, onMcp = null, onCalendar = null, onFork = null, onSplit = null }) {
+ constructor({ root, library, chat, onNewFolder, onNewChat, onLock, onNewRoutine = null, onSkills = null, onMcp = null, onCalendar = null, onFork = null, onExport = null, onSplit = null }) {
   this.root = root;
   this.list = root.querySelector('.chats-list');
   this.library = library;
@@ -152,6 +152,7 @@ class ChatList {
   this.calendarOpen = false;
   // Fork a whole chat (chat.js), from the dots' menu; how far in each chat's row stands, as `tree` put it.
   this.onFork = onFork;
+  this.onExport = onExport;
   this.onSplit = onSplit;
   this.depths = new Map();
   // The groups whose chats all show (see `trim`), and the one whose rest is coming out now.
@@ -165,6 +166,7 @@ class ChatList {
     if (name === 'rename') this.rename(id);
     else if (name === 'split') this.onSplit?.(id);
     else if (name === 'fork') this.onFork?.(id);
+    else if (name === 'export') this.onExport?.(id);
     else if (name === 'lock') this.onLock?.(id, row, from);
     else if (name === 'permissions') {
      const record = this.library.chat?.(id), mode = this.chat.modeOf?.({ record }) || this.chat.settings?.mode;
@@ -228,6 +230,7 @@ class ChatList {
    { name: 'rename', label: I18n.t('chat.rename'), icon: Glyphs.pencil, disabled: item.rename.disabled },
    ...(this.onSplit && this.chat.activeId !== id && !this.chat.workspace?.viewOfId(id) ? [{ name: 'split', label: I18n.t('split.open'), icon: Glyphs.split, disabled: this.chat.workspace && !this.chat.workspace.canFit() }] : []),
    ...(this.onFork ? [{ name: 'fork', label: I18n.t('chat.fork'), icon: Glyphs.fork, disabled: this.library.isLocked(id) }] : []),
+   ...(this.onExport ? [{ name: 'export', label: I18n.t('chat.export'), icon: Glyphs.file, disabled: this.library.isLocked(id) }] : []),
    { name: 'lock', label: item.lock.getAttribute('aria-label') || I18n.t('chat.lock'), icon: Glyphs.padlock, disabled: item.lock.disabled },
    ...(reset ? [{ name: 'permissions', label: I18n.t('approve.reset'), icon: Glyphs.shield }] : []),
    { name: 'delete', label: I18n.t('chat.delete'), icon: Glyphs.trash },

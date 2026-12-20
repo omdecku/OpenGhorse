@@ -31,6 +31,7 @@
  'chat.you': 'Ви:',
  'chat.rename': 'Перейменувати',
  'chat.fork': 'Зробити форк',
+ 'chat.export': 'Експорт у Markdown',
  'fork.from': 'Форк чату «{name}»',
  'chat.more': 'Ще',
  'ask.label': 'Запитання від агента',

@@ -57,6 +57,8 @@ contextBridge.exposeInMainWorld('openghost', {
  fileBytes: target => ipcRenderer.invoke('file:bytes', target),
  // A drawing of the chat saved as a picture where the user says: true once it is written.
  saveImage: (name, bytes) => ipcRenderer.invoke('image:save', name, bytes),
+ // A chat exported as Markdown where the user says: true once it is written.
+ saveMarkdown: (name, text) => ipcRenderer.invoke('markdown:save', name, text),
  // Whether an agent is at work in this window: while one is, the window is not slowed down when it is out of sight.
  working: working => ipcRenderer.send('app:working', !!working),
  // A finished reply that came while the user was not looking (notify.js), and what has been seen since; the choice of

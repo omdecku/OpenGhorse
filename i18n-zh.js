@@ -33,6 +33,7 @@
  'chat.you': '你：',
  'chat.rename': '重命名',
  'chat.fork': '分支对话',
+ 'chat.export': '导出为 Markdown',
  'fork.from': '分支自 {name}',
  'chat.more': '更多',
  'ask.label': '智能体提问',
