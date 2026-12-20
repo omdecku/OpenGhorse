@@ -196,11 +196,12 @@ const SCHEMAS = [
   reason: { type: 'string', description: 'For drop and wait: why, one sentence in the user\'s language. For start while the plan has open steps: why the new plan replaces it' },
   after: { type: 'integer', description: 'For add: put the new steps after this step; at the end by default' },
  }, ['action']),
- fn('spawn_agent', 'Start a helper: another agent with your tools (except chat-only tools and spawning helpers), working in parallel in the same folder with its own browser tab. Uses the chat\'s model by default, or another connected tool-capable model and effort (the user confirms or picks before launch). Give it the full task, files, and verification steps. Its report arrives automatically; wait_agent only when needed.', {
+ fn('spawn_agent', 'Start a helper: another agent like you, with your model and your tools (except asking the user, the plan, the notepad, routines, the calendar, memory, the record, pictures in the reply and starting helpers), working in the same folder with its own browser tab. Uses the chat\'s model by default, or another connected tool-capable model and effort (the user confirms or picks before launch). Pass readonly true for research, code review or audits when the helper should only read files and web pages without editing files, running commands or acting on pages. Give it the full task, files, and verification steps. Its report arrives automatically; wait_agent only when needed.', {
   task_name: { type: 'string', description: 'Short name (1–4 words) in the user\'s language' },
   message: { type: 'string', description: 'Full task for the helper in the user\'s language: goal, files, checks, boundaries' },
   model: { type: 'string', description: 'Optional connected tool-capable model ID/name (defaults to chat model)' },
   effort: { type: 'string', description: 'Optional effort ("none", "low", "medium", "high")' },
+  readonly: { type: 'boolean', description: 'true starts a read-only helper that can read files and web pages, never edit files, run commands or submit forms' },
  }, ['task_name', 'message']),
  fn('wait_agent', 'Wait until one of your helpers finishes, then get the reports of all that have finished since you were last told, and how the others stand. Use it only when your next step needs a helper\'s result now: reports also come to you by themselves. It also returns when the user writes to you or when the time is up. Prefer long waits: minutes, not seconds.', {
   timeout_seconds: { type: 'integer', description: 'How long to wait at most, in seconds; 600 by default, 1800 at most' },
