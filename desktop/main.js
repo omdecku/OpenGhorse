@@ -24,6 +24,7 @@ const GenMedia = require('./gen-media');
 const Rules = require('./rules');
 const MCP = require('./mcp');
 const Plugins = require('./plugins');
+const Themes = require('./themes');
 
 const APP_ID = 'com.openghost.app';
 const ROOT = path.join(__dirname, '..');
@@ -369,6 +370,7 @@ Plugins.setup({
  changed: snap => { for (const each of BrowserWindow.getAllWindows()) if (!each.isDestroyed()) each.webContents.send('plugins:changed', snap); },
  skillsChanged: () => { for (const each of BrowserWindow.getAllWindows()) if (!each.isDestroyed()) each.webContents.send('skills:changed'); },
 });
+Themes.setup(fromApp);
 LLM.register(fromApp);
 GenMedia.register(fromApp);
 Keys.register(fromApp);
