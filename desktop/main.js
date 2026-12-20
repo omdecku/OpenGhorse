@@ -344,7 +344,9 @@ ipcMain.handle('theme:set', (event, choice) => {
 ipcMain.handle('tool:run', (event, id, name, args, cwd) => fromApp(event) ? Tools.runTool(id, name, args, cwd, event.sender) : { error: 'Not allowed' });
 ipcMain.on('browser:shown', (event, value) => { if (fromApp(event)) Browser.setShown(value); });
 ipcMain.handle('browser:frame', (event, id, options) => fromApp(event) ? Browser.frame(id, event.sender, options) : null);
-ipcMain.handle('tool:cancel', (event, id) => { if (fromApp(event)) Tools.cancel(id); });
+ipcMain.handle('tool:cancel', (event, id) => {
+ if (fromApp(event) && !require('./agent-host').cancel(event.sender, id)) Tools.cancel(id);
+});
 ipcMain.handle('tool:environment', event => fromApp(event) ? Tools.environment() : null);
 ipcMain.handle('tool:guide', (event, folder) => fromApp(event) ? Tools.guide(folder) : null);
 // Agents sharing a folder (Desk in chat.js): which files a command changed, and the ports this computer listens on.
@@ -476,6 +478,7 @@ if (process.argv.includes('--create-shortcut')) {
    win.webContents.on('did-finish-load', () => Notify.paint());
    // Read anew, the page takes no routine until it says it is ready again.
    win.webContents.on('did-start-loading', () => { Routines.unready(); Calendar.unready(); });
+   for (const event of ['did-start-loading', 'render-process-gone', 'destroyed']) win.webContents.on(event, require('./agent-host').stop);
    win.on('restore', keepAwake);
    win.on('show', keepAwake);
   }
@@ -508,6 +511,7 @@ if (process.argv.includes('--create-shortcut')) {
     appUserModelId: APP_ID, toastActivatorClsid: SOURCE.clsid, description: SOURCE.name,
    });
   }
+  require('./agent-host').setup(() => win);
   Pictures.serve();
   GenMedia.serve();
   // A notification pressed opens the app on its chat; one of the quick chat's opens there too, as the chat is in the
