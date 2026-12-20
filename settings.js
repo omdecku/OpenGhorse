@@ -1,7 +1,7 @@
 (() => {
 'use strict';
 
-const STORAGE = { effort: 'deepseek.effort', mode: 'openghost.mode', model: 'openghost.model', catalog: 'openghost.catalog', copilot: 'copilot.enabled', customProviders: 'openghost.customProviders' };
+const STORAGE = { effort: 'deepseek.effort', mode: 'openghost.mode', model: 'openghost.model', catalog: 'openghost.catalog', copilot: 'copilot.enabled', customProviders: 'openghost.customProviders', providerOrder: 'openghost.providerOrder' };
 const KEYS = {
  openai: 'openai.apiKey', anthropic: 'anthropic.apiKey', deepseek: 'deepseek.apiKey', openrouter: 'openrouter.apiKey',
  'opencode-go': 'opencode-go.apiKey', opencode: 'opencode.apiKey', copilot: 'copilot.token', local: 'local.address',
@@ -327,6 +327,7 @@ class Settings {
   this.copilotEnabled = localStorage.getItem(STORAGE.copilot) === '1';
   this.copilot = { connected: this.copilotEnabled && !!window.openghost?.copilot, login: '' };
   this.catalog = this.readCatalog();
+  this.providerOrder = this.readProviderOrder();
   this.models = [];
   this.efforts = EFFORTS.slice();
   localStorage.removeItem('deepseek.model');
@@ -462,6 +463,42 @@ class Settings {
   return { ...Object.fromEntries(this.allProviders().map(provider => [provider, []])), ...saved };
  }
 
+ // Preserves the exact order in which providers were connected by the user.
+ readProviderOrder() {
+  try {
+   const allowed = this.allProviders();
+   const saved = JSON.parse(localStorage.getItem(STORAGE.providerOrder));
+   if (Array.isArray(saved)) return [...new Set(saved.filter(p => allowed.includes(p)))];
+  } catch {}
+  return [];
+ }
+
+ saveProviderOrder() {
+  try { localStorage.setItem(STORAGE.providerOrder, JSON.stringify(this.providerOrder)); } catch {}
+ }
+
+ syncProviderOrder() {
+  const prev = Array.isArray(this.providerOrder) ? this.providerOrder : [];
+  const next = prev.filter(provider => this.connected(provider));
+  for (const provider of this.allProviders()) {
+   if (this.connected(provider) && !next.includes(provider)) next.push(provider);
+  }
+  const changed = next.length !== prev.length || next.some((p, i) => p !== prev[i]);
+  this.providerOrder = next;
+  if (changed) this.saveProviderOrder();
+  return next;
+ }
+
+ orderedProviders(providers = null) {
+  const order = this.syncProviderOrder();
+  if (!providers) return order.slice();
+  const list = [...new Set(providers)];
+  return [
+   ...order.filter(p => list.includes(p)),
+   ...list.filter(p => !order.includes(p)),
+  ];
+ }
+
  // What the user wrote by hand for each provider that takes it.
  readHand() {
   const read = name => name ? String(localStorage.getItem(name) || '').trim() : '';
@@ -585,7 +622,8 @@ class Settings {
  // A model whose window is too small for the agent to work in is not offered (Providers.NEED); one whose window nobody
  // told is.
  collect() {
-  this.models = this.allProviders().filter(provider => this.connected(provider)).flatMap(provider => this.catalog[provider] || []).filter(model => !(model.context > 0 && model.context < Providers.NEED));
+  const order = this.syncProviderOrder();
+  this.models = order.flatMap(provider => this.catalog[provider] || []).filter(model => !(model.context > 0 && model.context < Providers.NEED));
   this.paint();
  }
 
@@ -723,6 +761,7 @@ class Settings {
    else this.accepted.delete(provider);
   }
   this.catalog = this.readCatalog();
+  this.providerOrder = this.readProviderOrder();
   this.copilotEnabled = localStorage.getItem(STORAGE.copilot) === '1';
   if (!this.copilotEnabled) this.copilot = { connected: false, login: '' };
   this.model = localStorage.getItem(STORAGE.model) || '';
@@ -1300,6 +1339,22 @@ class Settings {
    field?.focus();
    return;
   }
+  for (const provider of this.keyedProviders()) {
+   if (this.has(provider) && !this.checked.has(provider)) this.checkKey(provider);
+  }
+ }
+
+ openProviders() {
+  const opening = !this.dialog.open;
+  if (opening) {
+   this.dialog.showModal();
+   this.grounded = window.GlassGround?.hold(this.dialog);
+   this.dialog.focus();
+   this.syncAccount();
+   this.syncCopilot();
+  }
+  this.service('', true);
+  this.page('providers', opening);
   for (const provider of this.keyedProviders()) {
    if (this.has(provider) && !this.checked.has(provider)) this.checkKey(provider);
   }
