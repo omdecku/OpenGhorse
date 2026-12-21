@@ -151,8 +151,74 @@ const check = (name, ok, detail = '') => {
   MCP.toolAllowed('mcp__ponysrv__lazy_tool', flash) && !MCP.toolAllowed('mcp__ponysrv__lazy_tool', chatgpt) &&
   MCP.toolAllowed('mcp__globalsrv__global_tool', chatgpt) && !MCP.toolAllowed('mcp_resource', chatgpt));
 
- // --- 3. All 7 locales carry the new Extensions scope keys ------------------------------------------------------------------
- const keys = ['ext.plugin.scope', 'ext.plugin.scope.all', 'ext.plugin.scope.hint'];
+ // --- 3. App-style popover picker structure, independence from PR #66, and i18n parity --------------------------------------
+ const settingsMcpSrc = read('settings-mcp.js');
+ const mcpCssSrc = read('mcp.css');
+ check('settings-mcp.js uses frosted .lang-menu popover button instead of native <select>',
+  !settingsMcpSrc.includes('<select') &&
+  settingsMcpSrc.includes('lang-button ext-plugin-scope-btn') &&
+  settingsMcpSrc.includes('lang-menu ext-plugin-scope-menu') &&
+  settingsMcpSrc.includes('role="listbox"') &&
+  settingsMcpSrc.includes('aria-selected='));
+ check('plugin scope UI has zero dependency on PR #66 wrapper keys or CSS',
+  !settingsMcpSrc.includes('settings.wrappers.') && !settingsMcpSrc.includes('wrapper-menu') &&
+  !mcpCssSrc.includes('wrapper-menu'));
+
+ // Exercise pluginScopeLabel and paintPluginScopeMenu in a lightweight sandbox
+ const uiSandbox = {
+  console,
+  navigator: { platform: 'Win32' },
+  I18n: {
+   t: (key, params = {}) => ({
+    'ext.plugin.scope': 'Models',
+    'ext.plugin.scope.all': 'All models',
+    'ext.plugin.scope.allOf': `All ${params.provider || ''} models`,
+    'ext.plugin.scope.search': 'Search models or type a pattern…',
+    'ext.plugin.scope.usePattern': `Use pattern “${params.pattern || ''}”`,
+    'ext.plugin.scope.noModels': 'No connected models yet',
+   }[key] || key),
+  },
+  Plugins,
+ };
+ uiSandbox.window = uiSandbox;
+ vm.runInNewContext(settingsMcpSrc, uiSandbox, { filename: 'settings-mcp.js' });
+ const listEl = { innerHTML: '' };
+ const fakeHub = Object.create(uiSandbox.McpSettings.prototype);
+ fakeHub.settings = {
+  models: [
+   { id: 'opencode-go:deepseek-v4.1-flash', provider: 'opencode-go', name: 'DeepSeek V4.1 Flash 1214' },
+   { id: 'chatgpt:gpt-6.3-astra', provider: 'chatgpt', name: 'GPT-6.3 Astra' },
+  ],
+  providerName: p => ({ 'opencode-go': 'OpenCode Go', chatgpt: 'ChatGPT' }[p] || p),
+ };
+ fakeHub.pluginScopeMenu = { querySelector: sel => sel === '.ext-plugin-scope-list' ? listEl : null };
+ check('pluginScopeLabel formats empty, model, provider:*, and custom patterns',
+  fakeHub.pluginScopeLabel('') === 'All models' &&
+  fakeHub.pluginScopeLabel('opencode-go:deepseek-v4.1-flash') === 'DeepSeek V4.1 Flash 1214' &&
+  fakeHub.pluginScopeLabel('opencode-go:*') === 'All OpenCode Go models' &&
+  fakeHub.pluginScopeLabel('deepseek:*, openrouter:*') === 'deepseek:*, openrouter:*');
+ fakeHub.paintPluginScopeMenu('pony', '');
+ check('paintPluginScopeMenu renders All models, provider groups, and marks active option aria-selected',
+  listEl.innerHTML.includes('data-value=""') &&
+  listEl.innerHTML.includes('ext-plugin-scope-head">OpenCode Go</div>') &&
+  listEl.innerHTML.includes('data-value="opencode-go:*"') &&
+  listEl.innerHTML.includes('data-value="opencode-go:deepseek-v4.1-flash" aria-selected="true"'));
+ fakeHub.paintPluginScopeMenu('pony', 'astra');
+ check('paintPluginScopeMenu filters by search query and offers custom pattern option',
+  listEl.innerHTML.includes('GPT-6.3 Astra') &&
+  !listEl.innerHTML.includes('DeepSeek V4.1 Flash 1214') &&
+  listEl.innerHTML.includes('Use pattern “astra”'));
+
+ // --- 4. All 7 locales carry all Extensions scope keys ----------------------------------------------------------------------
+ const keys = [
+  'ext.plugin.scope',
+  'ext.plugin.scope.all',
+  'ext.plugin.scope.allOf',
+  'ext.plugin.scope.search',
+  'ext.plugin.scope.usePattern',
+  'ext.plugin.scope.noModels',
+  'ext.plugin.scope.hint',
+ ];
  for (const file of ['i18n.js', 'i18n-fr.js', 'i18n-it.js', 'i18n-pt.js', 'i18n-ru.js', 'i18n-uk.js', 'i18n-zh.js']) {
   const src = read(file);
   const missing = keys.filter(k => !src.includes(`'${k}':`));
