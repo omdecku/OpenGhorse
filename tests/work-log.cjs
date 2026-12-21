@@ -169,6 +169,27 @@ check('Untrusted text is put on the page as text, not markup', texts.includes(da
 check('The page source of the log never writes HTML', !read('work-log.js').includes('innerHTML') && !read('work-log.js').includes('outerHTML'));
 check('The diff rows render addition and removal lines as text', !!WorkLog.build(WorkLog.rows([assistant('', [call('v2', 'edit_file', { path: 'a.js', old_string: 'was', new_string: 'now' })])], '')) && doc._all(WorkLog.build(WorkLog.rows([assistant('', [call('v2', 'edit_file', { path: 'a.js', old_string: 'was', new_string: 'now' })])], ''))).some(n => n.className === 'work-log-diff-row is-add'));
 
+// Live list: rows painted as steps come, the pending step marked, and a step the user opened staying open as results arrive.
+const liveState = { opened: new Set() };
+const liveBody = doc.createElement('div');
+const pendingRows = WorkLog.rows([assistant('Jotting it down.', [call('l1', 'run_bash', { command: 'sleep 10' })])], '');
+WorkLog.fill(liveBody, pendingRows, liveState);
+const pendingRow = doc._all(liveBody).find(n => n.className.includes('is-pending'));
+check('A step still running is painted as pending while the turn works', !!pendingRow && pendingRow.className.includes('is-tool'), JSON.stringify(doc._all(liveBody).map(n => n.className)));
+const pendingSteps = doc._all(liveBody).filter(n => n.className === 'work-log-step' && n.tagName === 'BUTTON');
+check('A live thought and a live pending call each have their own line', pendingSteps.length === 2 && pendingSteps[1].getAttribute('aria-expanded') === 'false');
+pendingSteps[1].click();
+check('Opening a live step records it in the state', liveState.opened.has('t:l1'));
+const finishedRows = WorkLog.rows([assistant('Jotting it down.', [call('l1', 'run_bash', { command: 'sleep 10' })]), result('l1', 'Exit code 0\nslept')], '');
+WorkLog.fill(liveBody, finishedRows, liveState);
+const updatedRow = doc._all(liveBody).find(n => n.className.includes('is-tool'));
+const updatedSteps = doc._all(updatedRow).filter(n => n.className === 'work-log-step' && n.tagName === 'BUTTON');
+check('When the result arrives the open step stays open and its output appears', !updatedRow.className.includes('is-pending') && updatedSteps[0].getAttribute('aria-expanded') === 'true' && doc._all(updatedRow).some(n => n.textContent === 'Exit code 0\nslept'));
+const reopenedDetail = doc._all(updatedRow).find(n => n.className === 'work-log-detail');
+reopenedDetail && updatedSteps[0].click();
+check('Closing a live step again forgets it', !liveState.opened.has('t:l1'));
+check('An empty live paint leaves the list empty', WorkLog.fill(liveBody, [], liveState) === 0 && liveBody.children.length === 0);
+
 // Wiring: the renderer, index and styles carry the log inside the existing fold.
 const chat = read('chat.js'), html = read('index.html'), css = read('styles.css'), line = read('agent-line.js');
 check('index.html loads work-log.js after agent-line.js and before chat.js', html.includes('<script src="agent-line.js"></script>\n  <script src="work-log.js"></script>') || (html.indexOf('agent-line.js') < html.indexOf('work-log.js') && html.indexOf('work-log.js') < html.indexOf('src="chat.js"')));
@@ -177,6 +198,8 @@ check('The log is part of what the fold hides and is placed before the answer', 
 check('The saved fold brings the log back on reload', /restoreFolds\(conv\)[\s\S]*applyWorkFold\(conv, finalEl, work\)/.test(chat));
 check('The live line exports the same rows and diff for edits', line.includes('window.AgentLine = { deed, show, glance, thought, rows, diff };'));
 check('The log is styled inside the existing quiet fold', css.includes('.work-log-step') && css.includes('.work-log-diff-row.is-add') && css.includes('prefers-reduced-motion'));
+check('The steps show live while the turn works', chat.includes('syncWorkLog(conv, turn) {') && chat.includes('this.syncWorkLog(conv, turn);') && chat.includes('this.clearWorkLog(turn);') && chat.indexOf('this.clearWorkLog(turn);', chat.indexOf('async end(conv, turn')) < chat.indexOf('this.foldWork(conv, turn, error, aborted);', chat.indexOf('async end(conv, turn')));
+check('Live rows are painted by WorkLog.fill and the live line has its own quiet style', chat.includes('window.WorkLog.fill(state.body, rows, state);') && css.includes('.work-live .work-fold') && css.includes('.work-log-row.is-pending'));
 for (const file of ['i18n.js', 'i18n-fr.js', 'i18n-it.js', 'i18n-pt.js', 'i18n-ru.js', 'i18n-uk.js', 'i18n-zh.js']) {
  const src = read(file);
  check(`${file} carries the work log words`, ['work.steps', 'work.thinking', 'work.args', 'work.result.ok', 'work.result.error', 'work.more', 'work.moreLines'].every(key => src.includes(`'${key}':`)));

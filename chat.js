@@ -3084,6 +3084,7 @@ class Chat {
      : await this.useTool(conv, turn, part.view, call);
     const output = await this.ruleAfter(conv, turn, turn.ruleSteps?.get(call.id), typeof result === 'string' ? result : result.text);
     part.entry.steps.push({ role: 'tool', tool_call_id: call.id, content: output });
+    this.syncWorkLog(conv, turn);
     conv.tokens += Math.ceil(output.length / CONTEXT.chars);
     if (this.proveStep(conv, call.function.name, call.function.arguments, output)) turn.work = (turn.work || 0) + 1;
     if (result.images?.length) images.push(...result.images);
@@ -4330,6 +4331,7 @@ class Chat {
    }
   }
   keep(assistantStep(result));
+  this.syncWorkLog(conv, turn);
   spend(part.entry, result.usage);
   const usage = result.usage;
   conv.tokens = usage ? usage.total_tokens || usage.prompt_tokens + usage.completion_tokens : estimate(messages) + estimate([part.entry.steps.at(-1)]);
@@ -4974,6 +4976,7 @@ class Chat {
   window.MessageDates?.mark(view.el, entry.at);
   turn.part = { view, entry };
   turn.parts.push(turn.part);
+  this.syncWorkLog(conv, turn);
  }
 
  closePart(conv, { view, entry }) {
@@ -4987,7 +4990,7 @@ class Chat {
  }
 
  async end(conv, turn, error, finish) {
-  if (conv.turn !== turn) return;
+  if (conv.turn !== turn) { this.clearWorkLog(turn); return; }
   const { view, entry } = turn.part, aborted = error?.name === 'AbortError';
   for (const pending of turn.approvals) pending.card.settle('deny');
   conv.turn = null;
@@ -5045,6 +5048,7 @@ class Chat {
    else last.el.append(tools);
   }
   if (!text && !noted) collapse(view.el);
+  this.clearWorkLog(turn);
   this.foldWork(conv, turn, error, aborted);
   window.MessageDates?.sync(conv.list);
   this.viewOf(conv)?.followBottom();
@@ -6343,7 +6347,61 @@ class Chat {
   }
  }
 
- // ---- Work behind a reply (work-fold.js)
+ // ---- Work behind a reply (work-fold.js, work-log.js)
+
+ // The steps of a turn while it works: a quiet line above the reply's words that opens to the rows as they come
+ // (work-log.js), closed by default and kept open while the user leaves it so; a new part of the reply takes it along
+ // and the finished reply's fold takes over when the answer stands (foldWork).
+ syncWorkLog(conv, turn) {
+  const view = turn.part?.view;
+  const state = turn.workLog ||= { open: false, opened: new Set(), root: null, toggle: null, count: null, body: null, key: '' };
+  const rows = view && window.WorkLog ? window.WorkLog.rows(window.WorkLog.collect(conv.messages, turn.id), this.cwd(conv)) : [];
+  if (!rows.length || !view?.el?.isConnected) {
+   state.root?.remove();
+   state.root = null;
+   state.key = '';
+   return;
+  }
+  if (!state.root) {
+   const root = document.createElement('div');
+   root.className = 'work-live';
+   const toggle = document.createElement('button');
+   toggle.type = 'button';
+   toggle.className = 'work-fold work-live-toggle';
+   toggle.setAttribute('aria-expanded', String(!!state.open));
+   toggle.innerHTML = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path/></svg><span></span>';
+   toggle.querySelector('span').textContent = I18n.t('work.fold');
+   const count = document.createElement('span');
+   count.className = 'work-live-count';
+   toggle.append(count);
+   const body = document.createElement('div');
+   body.className = 'work-log work-log-live';
+   body.hidden = !state.open;
+   toggle.addEventListener('click', () => {
+    state.open = !state.open;
+    toggle.setAttribute('aria-expanded', String(state.open));
+    body.hidden = !state.open;
+    this.viewOf(conv)?.followBottom();
+   });
+   root.append(toggle, body);
+   state.root = root; state.toggle = toggle; state.count = count; state.body = body;
+   state.key = '';
+  }
+  if (state.root.parentNode !== view.el) view.el.insertBefore(state.root, view.el.firstChild);
+  state.count.textContent = String(rows.length);
+  const key = JSON.stringify(rows);
+  if (key !== state.key) {
+   state.key = key;
+   window.WorkLog.fill(state.body, rows, state);
+   if (state.open) this.viewOf(conv)?.followBottom();
+  }
+ }
+
+ // The live line goes when the turn ends; the finished reply's fold holds the same rows from then on.
+ clearWorkLog(turn) {
+  turn.workLog?.root?.remove();
+  turn.workLog = null;
+ }
 
  // The answer stands: everything the turn said on its way to it is folded under one small button above the answer,
  // opened again by a press (applyWorkFold). That is the reply's own words before the answer, the earlier parts of the
