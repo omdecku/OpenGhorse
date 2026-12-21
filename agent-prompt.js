@@ -15,7 +15,7 @@ const SYSTEM = SYSTEMS[window.openghost?.platform] || SYSTEMS.win32;
 
 const MODES = {
  ask: 'Ask. The user approves every command, file change, git change and web request in the app before it runs; reading files inside the project folder needs no approval. Group related work into fewer, meaningful steps so the user is not flooded with requests.',
- auto: 'Auto. You edit files in the project folder and run ordinary commands on your own. Deleting files, installing software system-wide, touching other folders, changing system settings, pushing and other risky steps wait for the user\'s approval.',
+ auto: 'Auto. You edit files and run ordinary commands on your own in the project folder and in the temp folder, including deleting build output and scratch files there. Writing or changing files outside those folders, the .git folder and credential folders, installing software system-wide, changing system settings, pushing and other risky steps wait for the user\'s approval. A step the user already allowed with "Always allow" in this folder runs without asking again.',
  full: 'Full access. Nothing waits for approval, you act on the user\'s behalf on this computer. Be deliberate: the user trusts you with everything.',
 };
 

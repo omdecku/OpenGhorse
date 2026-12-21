@@ -206,6 +206,7 @@ const STRINGS = {
   'approve.resetting': 'Resetting permissions…',
   'approve.resetFailed': 'Could not reset. Try again',
   'approve.always.kind': 'For this kind of action in this chat only. Reset from the chat’s menu.',
+ 'approve.always.auto': 'For this action in this folder, in every chat working in it. Reset from a chat’s menu.',
   'approve.always.exact': 'Only this exact command in this folder and this chat.',
   'approve.always.files': 'For changes within this project folder, in this chat only.',
   'approve.always.file': 'Only changes to this file, in this chat only.',

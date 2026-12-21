@@ -96,7 +96,7 @@ app.whenReady().then(async () => {
  await js(`conv.turn=makeTurn();window.answer=chat.approve(conv,conv.turn,view,{name:'browser_press',args:{key:'Enter'},cwd:fixtureRecord.folder,apart:null});void 0`);await settle();
  check('A potentially submitting key has no Always allow choice',await js(`document.querySelectorAll('.approval-actions button').length===2&&!document.querySelector('.approval-button.is-always')`));await click('.approval-button.is-deny');await js('answer');await settle();
  await js(`chat.settings.mode='auto';conv.turn=makeTurn();window.answer=chat.approve(conv,conv.turn,view,commandRequest);void 0`);await settle();
- check('AUTO approval cards never offer an ASK exception',await js(`document.querySelectorAll('.approval-actions button').length===2&&!document.querySelector('.approval-button.is-always')`));await click('.approval-button.is-deny');await js('answer');await settle();await js(`chat.settings.mode='ask'`);
+ check('AUTO cards offer Always allow for the folder, not an ASK exception',await js(`document.querySelectorAll('.approval-actions button').length===3&&!!document.querySelector('.approval-button.is-always')&&document.querySelector('.approval-hint').textContent===I18n.t('approve.always.auto')`));await click('.approval-button.is-deny');await js('answer');await settle();await js(`chat.settings.mode='ask'`);
  // Four languages, both appearances and a width where the three choices need wrapping.
  for (const lang of ['en', 'ru', 'it', 'fr']) for (const theme of ['light', 'dark']) for (const width of [860, 340]) {
   await language(lang); await js(`document.documentElement.dataset.theme=${JSON.stringify(theme)};document.querySelector('.main').style.width='${width}px';begin()`); await settle();

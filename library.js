@@ -438,6 +438,59 @@ class Library {
   }, true);
  }
 
+ // Auto exceptions belong to the project folder, not to one chat: an action the user chose "Always allow" for in Auto
+ // (a command run for a local build, a tool of a server, a file outside the project) stays allowed in every chat
+ // working in that folder, the way Claude Code keeps Bash rules per repository and Antigravity keeps Allow rules per
+ // project. Kept apart from ASK's per-chat exceptions, so neither mode's grants weaken the other. Reset from the chat menu.
+ folderScope(folder) {
+  const raw = String(folder || '').trim().replace(/[\\/]+$/, '');
+  if (!raw) return '';
+  return window.openghost?.platform === 'win32' ? raw.replace(/\//g, '\\').toLowerCase() : raw.replace(/\\/g, '/');
+ }
+
+ async readAutoPermissions() {
+  const data = await this.store.read('auto-permissions');
+  return data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+ }
+
+ autoPermissions(folder) {
+  return this.queue('auto-permissions', async () => {
+   const scope = this.folderScope(folder);
+   if (!scope) return [];
+   const data = await this.readAutoPermissions();
+   return [...new Set((Array.isArray(data[scope]) ? data[scope] : []).filter(key => typeof key === 'string' && key.length <= 16000))].slice(0, 128);
+  }, true);
+ }
+
+ allowAutoPermission(folder, rule, signal) {
+  return this.queue('auto-permissions', async () => {
+   const scope = this.folderScope(folder);
+   if (!scope || typeof rule !== 'string' || !rule || rule.length > 16000) return false;
+   const data = await this.readAutoPermissions();
+   const rules = [...new Set((Array.isArray(data[scope]) ? data[scope] : []).filter(key => typeof key === 'string' && key.length <= 16000))];
+   if (!rules.includes(rule)) {
+    if (rules.length >= 128) return false;
+    rules.push(rule);
+   }
+   signal?.throwIfAborted();
+   await this.store.write('auto-permissions', { ...data, [scope]: rules });
+   return true;
+  }, true);
+ }
+
+ resetAutoPermissions(folder) {
+  return this.queue('auto-permissions', async () => {
+   const scope = this.folderScope(folder);
+   if (!scope) return true;
+   const data = await this.readAutoPermissions();
+   if (!(scope in data)) return true;
+   delete data[scope];
+   if (Object.keys(data).length) await this.store.write('auto-permissions', data);
+   else await this.store.remove('auto-permissions');
+   return true;
+  }, true);
+ }
+
  // The words written in a chat's field and not sent yet (script.js): kept beside the chat so they outlive a restart, and
  // sealed with the chat's key when it has a password. `new` holds those of a chat not started yet, `new-chat` those of
  // one not started yet in Chat mode. A locked chat gives none: they can't be read without its key.

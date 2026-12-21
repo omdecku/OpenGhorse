@@ -4651,11 +4651,14 @@ class Chat {
   // Kept by the turn, not on the call: the call is saved with the chat, and this holds the browser and the chat.
   const stepOf = { name, args, cwd, apart, panel: browserPanel, id: call.id, notes: ruled?.notes || '' };
   (turn.ruleSteps ||= new Map()).set(call.id, stepOf);
-  let asks = AgentTools.needsApproval(name, args, { mode: this.modeOf(conv), cwd, attached: this.attachedFiles(conv), apart, panel: browserPanel });
-  if (asks && this.modeOf(conv) === 'ask' && ruled?.asks !== true) {
+  const permMode = this.modeOf(conv);
+  let asks = AgentTools.needsApproval(name, args, { mode: permMode, cwd, attached: this.attachedFiles(conv), apart, panel: browserPanel });
+  if (asks && permMode !== 'full' && ruled?.asks !== true) {
    const rule = AgentTools.approvalRule?.(name, args, { cwd, apart, panel: browserPanel });
    // Missing, locked or unreadable storage never grants access. Read on every step so a reset applies at once.
-   if (rule && this.library.permissions) asks = !(await this.library.permissions(conv.id).catch(() => [])).includes(rule.key);
+   // ASK keeps its exceptions for this chat; AUTO keeps the folder's own allowlist, shared by the chats working in it.
+   if (rule && permMode === 'ask' && this.library.permissions) asks = !(await this.library.permissions(conv.id).catch(() => [])).includes(rule.key);
+   else if (rule && permMode === 'auto' && this.library.autoPermissions) asks = !(await this.library.autoPermissions(cwd).catch(() => [])).includes(rule.key);
   }
   if (ruled?.asks === true) asks = true;
   else if (ruled?.asks === false) asks = false;
@@ -4902,11 +4905,20 @@ class Chat {
   const about = AgentTools.describe(request.name, request.args, request.cwd, request.apart, request.panel);
   // A helper's step (helpers.js) says whose it is.
   if (request.helper) about.title = I18n.t('helpers.asks', { name: request.helper, what: about.title });
-  const rule = this.modeOf(conv) === 'ask' ? AgentTools.approvalRule?.(request.name, request.args, { cwd: request.cwd, apart: request.apart, panel: request.panel }) : null;
-  const always = rule && !request.rule && this.library.allowPermission ? { hint: rule.hint, save: async () => {
-   const saved = await this.library.allowPermission(conv.id, rule.key, turn.controller.signal);
-   if (!saved) throw new Error('The permission could not be saved');
-  } } : null;
+  const ruleMode = this.modeOf(conv);
+  const rule = ruleMode !== 'full' ? AgentTools.approvalRule?.(request.name, request.args, { cwd: request.cwd, apart: request.apart, panel: request.panel }) : null;
+  // ASK saves an exception for this chat; AUTO saves an allowed action for the project folder, for all its chats.
+  const saveAlways = !rule || request.rule ? null
+   : ruleMode === 'ask' && this.library.allowPermission ? async () => {
+      const saved = await this.library.allowPermission(conv.id, rule.key, turn.controller.signal);
+      if (!saved) throw new Error('The permission could not be saved');
+     }
+   : ruleMode === 'auto' && this.library.allowAutoPermission ? async () => {
+      const saved = await this.library.allowAutoPermission(request.cwd, rule.key, turn.controller.signal);
+      if (!saved) throw new Error('The permission could not be saved');
+     }
+   : null;
+  const always = saveAlways ? { hint: ruleMode === 'auto' ? I18n.t('approve.always.auto') : rule.hint, save: saveAlways } : null;
   const card = new ApprovalCard({ ...about, always, rule: request.rule || '' });
   const pending = { ...request, card }, deck = !!this.main.querySelector('.composer');
   if (!deck) view.el.append(card.el);

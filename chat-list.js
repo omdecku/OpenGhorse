@@ -166,7 +166,11 @@ class ChatList {
     else if (name === 'split') this.onSplit?.(id);
     else if (name === 'fork') this.onFork?.(id);
     else if (name === 'lock') this.onLock?.(id, row, from);
-    else if (name === 'permissions') return this.library.resetPermissions(id);
+    else if (name === 'permissions') {
+     const record = this.library.chat?.(id), mode = this.chat.modeOf?.({ record }) || this.chat.settings?.mode;
+     if (mode === 'auto' && this.library.resetAutoPermissions && record && this.library.cwdOf) return this.library.resetAutoPermissions(this.library.cwdOf(record));
+     return this.library.resetPermissions(id);
+    }
     else if (name === 'delete') this.remove(id);
    },
   });
@@ -205,13 +209,21 @@ class ChatList {
   const item = this.rows.get(id);
   if (!item) return null;
   const plain = this.workspace === 'chat' || this.library.chat?.(id)?.kind === 'chat';
-  let reset = false;
-  if (!plain && (this.chat.modeOf?.({ record: this.library.chat(id) }) || this.chat.settings?.mode) === 'ask' && this.library.resetPermissions && this.library.permissions && !this.library.isLocked(id)) {
-   try { reset = (await this.library.permissions(id)).length > 0; } catch {}
+  const modeOf = () => this.chat.modeOf?.({ record: this.library.chat?.(id) }) || this.chat.settings?.mode;
+  let resetMode = '';
+  if (!plain && !this.library.isLocked(id)) {
+   const mode = modeOf();
+   if (mode === 'ask' && this.library.resetPermissions && this.library.permissions) {
+    try { if ((await this.library.permissions(id)).length) resetMode = 'ask'; } catch {}
+   } else if (mode === 'auto' && this.library.resetAutoPermissions && this.library.autoPermissions && this.library.chat && this.library.cwdOf) {
+    const record = this.library.chat(id);
+    if (record) try { if ((await this.library.autoPermissions(this.library.cwdOf(record))).length) resetMode = 'auto'; } catch {}
+   }
   }
   // The mode, lock or row can change while the permission file is read.
   if (this.rows.get(id) !== item) return null;
-  reset = !plain && reset && (this.chat.modeOf?.({ record: this.library.chat(id) }) || this.chat.settings?.mode) === 'ask' && !this.library.isLocked(id);
+  resetMode = resetMode && !this.library.isLocked(id) && modeOf() === resetMode ? resetMode : '';
+  const reset = !!resetMode;
   return [
    { name: 'rename', label: I18n.t('chat.rename'), icon: Glyphs.pencil, disabled: item.rename.disabled },
    ...(this.onSplit && this.chat.activeId !== id && !this.chat.workspace?.viewOfId(id) ? [{ name: 'split', label: I18n.t('split.open'), icon: Glyphs.split, disabled: this.chat.workspace && !this.chat.workspace.canFit() }] : []),

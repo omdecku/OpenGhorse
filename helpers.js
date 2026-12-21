@@ -220,6 +220,13 @@ proto.helperConfigOf = function (parent, helper, fallbackConfig) {
 // Ask the user to confirm (or pick another model & effort for each helper) in ApprovalDeck before launching 1–3 helpers.
 proto.confirmHelpers = async function (conv, turn, items) {
  const out = new Map();
+ // In Auto and Full helpers start on their own with the model and effort the agent asked for, the way Claude Code and
+ // Codex start subagents without a card. ASK keeps the launch card for seeing and picking each helper's model first.
+ const permMode = this.modeOf?.(conv);
+ if (permMode === 'auto' || permMode === 'full') {
+  for (const item of items) out.set(item.callId, { config: item.suggestedConfig });
+  return out;
+ }
  const pool = this.helperModels();
  const deck = !!this.main?.querySelector?.('.composer');
  const canUI = !!(window.HelperLaunchCard && window.RoutinePanel?.ModelMenu && deck && pool.length);
@@ -474,10 +481,12 @@ proto.helperTool = async function (parent, helper, call) {
  // Kept by the turn, not on the call: the call is saved with the chat, and this holds the browser and the chat.
  const stepOf = { name, args, cwd, apart, panel, id: call.id, notes: ruled?.notes || '' };
  (turn.ruleSteps ||= new Map()).set(call.id, stepOf);
- let asks = AgentTools.needsApproval(name, args, { mode: this.modeOf(parent), cwd, attached: this.attachedFiles(parent), apart, panel });
- if (asks && this.modeOf(parent) === 'ask' && ruled?.asks !== true) {
+ const permMode = this.modeOf(parent);
+ let asks = AgentTools.needsApproval(name, args, { mode: permMode, cwd, attached: this.attachedFiles(parent), apart, panel });
+ if (asks && permMode !== 'full' && ruled?.asks !== true) {
   const rule = AgentTools.approvalRule?.(name, args, { cwd, apart, panel });
-  if (rule && this.library.permissions) asks = !(await this.library.permissions(parent.id).catch(() => [])).includes(rule.key);
+  if (rule && permMode === 'ask' && this.library.permissions) asks = !(await this.library.permissions(parent.id).catch(() => [])).includes(rule.key);
+  else if (rule && permMode === 'auto' && this.library.autoPermissions) asks = !(await this.library.autoPermissions(cwd).catch(() => [])).includes(rule.key);
  }
  if (ruled?.asks === true) asks = true;
  else if (ruled?.asks === false) asks = false;

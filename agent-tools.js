@@ -331,8 +331,10 @@ const refsOf = (apart, panel) => seen.get(keyOf(apart, panel)) || {};
 const READ_GIT = new Set(['status', 'log', 'diff', 'show', 'rev-parse', 'ls-files', 'blame', 'shortlog', 'describe', 'grep', 'help', 'version']);
 const LIST_GIT = { branch: /^(-a|-r|-v|-vv|--list|--all|--show-current|--no-color)$/, remote: /^(-v|--verbose)$/, tag: /^(-l|--list)$/ };
 const RISKY_GIT = /^(push|pull|clean|rebase|filter-branch|filter-repo|gc|prune|update-ref|reflog|restore)$/;
+// Always waits for approval in Auto mode: system changes, privilege escalation, global installs, history and work
+// rewriting git commands, network shells and messages. Deletions are not here: they are judged by their targets
+// (deletes in the project or temp folder run on their own, like Codex's workspace-write sandbox and Antigravity Auto).
 const RISKY_SHELL = WINDOWS ? [
- /\b(Remove-Item|rm|rmdir|rd|del|erase|ri|Clear-Content|Clear-Item)\b/i,
  /\b(Format-Volume|Format-Disk|Clear-Disk|Initialize-Disk|diskpart|bcdedit|cipher)\b/i,
  /\b(Stop-Computer|Restart-Computer|shutdown|logoff)\b/i,
  /\b(Stop-Process|spps|kill|taskkill|Stop-Service|Set-Service|sc\.exe)\b/i,
@@ -348,7 +350,7 @@ const RISKY_SHELL = WINDOWS ? [
  /\bgit\s+(push|pull|clean|rebase|reset\s+--hard|checkout\s+(--|-f|\.)|restore|filter-branch)\b/i,
  /\b(Send-MailMessage|New-PSSession|Enter-PSSession|Invoke-Command)\b/i,
 ] : [
- /\brm\b/, /\bshred\b/, /\bmkfs\b/, /\bdd\b/, /\bshutdown\b/, /\breboot\b/, /\bhalt\b/, /\bpoweroff\b/,
+ /\bmkfs\b/, /\bdd\b/, /\bshutdown\b/, /\breboot\b/, /\bhalt\b/, /\bpoweroff\b/,
  /\bsudo\b/, /\bsu\b/, /\bkill\b/, /\bkillall\b/, /\bpkill\b/, /\bsystemctl\b/, /\bservice\b/,
  SHELL.installs,
  /\b(npm|pnpm|yarn)\s+(i|install|add|remove|uninstall)\b[^\n;|]*\s(-g|--global)\b/,
@@ -357,9 +359,12 @@ const RISKY_SHELL = WINDOWS ? [
  /\bgit\s+(push|pull|clean|rebase|reset\s+--hard|checkout\s+(--|-f|\.)|restore|filter-branch)\b/,
  /\b(curl|wget)\b[^\n|]*\|\s*(ba)?sh\b/,
 ];
+// Things Auto never treats as part of the project: the user's profile and hidden app folders, home shorthand, network
+// shares, POSIX system folders. Relative `..` paths are no longer here: they are resolved against the project and the
+// temp folder by commandPathRefs(), so `..\other-module` inside the project runs while `..\..\Windows` still asks.
 const OUTSIDE_SHELL = WINDOWS
- ? [/(^|[^\w.])\.\.[\\/]/, /\$env:(USERPROFILE|HOMEPATH|APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles|windir|SystemRoot|SystemDrive|OneDrive|PUBLIC)/i, /\$HOME\b/i, /(^|[\s'"(=,])~[\\/]/, /(^|[\s'"(=,])\\\\[\w.$-]+\\/]
- : [/(^|[^\w.])\.\.\//, /\$HOME\b/, /(^|[\s'"(=,])~\//, /(^|[\s'"(=,])\/(etc|usr|bin|sbin|boot|root|proc|sys|dev)\b/];
+ ? [/\$env:(USERPROFILE|HOMEPATH|APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles|windir|SystemRoot|SystemDrive|OneDrive|PUBLIC)/i, /\$HOME\b/i, /(^|[\s'"(=,])~[\\/]/, /(^|[\s'"(=,])\\\\[\w.$-]+\\/]
+ : [/\$HOME\b/, /(^|[\s'"(=,])~\//, /(^|[\s'"(=,])\/(etc|usr|bin|sbin|boot|root|proc|sys|dev)\b/];
 const ABSOLUTE = WINDOWS ? /(?:^|[\s'"(=,;|@])([a-zA-Z]:[\\/][^\s'"|;,)<>`]*)/g : /(?:^|[\s'"(=,;|@])(\/(?:[^\s'"|;,)<>`]|\\ )*)/g;
 
 // Windows paths ignore case and take either slash; elsewhere they keep their case and use /.
@@ -433,14 +438,105 @@ const READ_ONLY_UNSAFE = [
 ];
 const SAFE_DEV = /\/dev\/(null|stdout|stderr|tty)\b/g;
 
+// The folders Auto treats as the workspace: the project and the computer's temp folder, where builds, caches and
+// scratch files live. Antigravity Auto and Codex's workspace-write sandbox allow temp too.
+const TEMP_WINDOWS = /(^|[\\/])AppData[\\/]Local[\\/]Temp(?=[\\/]|$)/i;
+const TEMP_REF = /^(?:\$env:(?:TEMP|TMP)|\$\{env:(?:TEMP|TMP)\}|%TEMP%|%TMP%|\$TMPDIR|\$\{TMPDIR\}|%TMPDIR%|\$env:LOCALAPPDATA[\\/]Temp|%LOCALAPPDATA%[\\/]Temp)(?=[\\/]|$)/i;
+function tempPath(path) {
+ const raw = String(path ?? '').trim().replace(/^['"]|['"]$/g, '');
+ if (!raw) return false;
+ if (TEMP_REF.test(raw)) return true;
+ return WINDOWS ? TEMP_WINDOWS.test(raw) : /^\/(private\/)?(tmp|var\/folders)(\/|$)/.test(raw);
+}
+
+function withinWorkspace(cwd, path) {
+ const raw = String(path ?? '').trim().replace(/^['"]|['"]$/g, '');
+ if (!raw) return false;
+ if (tempPath(raw)) return true;
+ if (/^(~|\$HOME\b|\$\{HOME\}|\$env:|%[A-Za-z_]+%)/i.test(raw)) return false;
+ const full = resolve(cwd, raw);
+ if (!full) return false;
+ if (tempPath(full)) return true;
+ return inside(cwd, full);
+}
+
+// Paths Auto never changes on its own, even inside the project: git metadata and credential folders.
+const PROTECTED_PATH = /(^|[\\/])\.(git|ssh|aws|gnupg)([\\/]|$)/i;
+function protectedPath(path, cwd) {
+ const raw = String(path ?? '').trim().replace(/^['"]|['"]$/g, '');
+ if (!raw) return false;
+ return PROTECTED_PATH.test(resolve(cwd, raw) || raw);
+}
+
+// Whether a path names the project root itself or everything in it (`Remove-Item . -Recurse`, `Remove-Item *`).
+function reachesRoot(cwd, path) {
+ const full = resolve(cwd, path);
+ if (!full || !cwd) return false;
+ const root = norm(cwd), target = norm(full);
+ return target === root || target.startsWith(`${root}${PATHS.sep}*`);
+}
+
+// A token in a command that names a place: absolute, home/env/temp shorthand, relative with .., a slash path, wildcard.
+function isPathToken(token) {
+ const t = String(token || '');
+ if (!t || t.length > 4096) return false;
+ if (t === '.' || t === '..') return true;
+ if (/^(\*|\?)(\..*)?$|^\*?\.[\w.-]+$/.test(t)) return true;
+ if (/^~([\\/]|$)|^\$\{?HOME\}?([\\/]|$)|^\$env:|^%[A-Za-z_]+%/i.test(t)) return true;
+ if (/^[a-zA-Z]:[\\/]/.test(t) || /^\\\\/.test(t) || t.startsWith('/')) return true;
+ if (/^\.{1,2}[\\/]/.test(t)) return true;
+ if (/[\\/]/.test(t) && !/^[a-z][\w+.-]*:\/\//i.test(t)) return true;
+ return false;
+}
+
+// Every place a command line names, as written, so each one can be resolved against the project and temp folder.
+function commandPathRefs(code) {
+ const raw = String(code || '').replace(SAFE_DEV, '');
+ const refs = [];
+ const add = value => {
+  let token = String(value ?? '').trim();
+  if (!token) return;
+  token = token.replace(/^\d*[<>]+/, '').replace(/^&\s*/, '');
+  if (!token || /^[<>|&;]+$/.test(token)) return;
+  token = token.replace(/^(\$[\w:.]+\s*=\s*)+/, '');
+  if (/^-[A-Za-z]/.test(token)) {
+   if (!token.includes('=')) return;
+   token = token.slice(token.indexOf('=') + 1);
+  }
+  if (/^".*"$|^'.*'$/.test(token)) token = token.slice(1, -1);
+  token = token.replace(/[),;]+$/, '');
+  if (token && isPathToken(token)) refs.push(token);
+ };
+ if (WINDOWS) {
+  for (const part of segments(raw)) for (const token of tokens(part)) add(token);
+ } else {
+  for (const part of posixSegments(raw)) for (const token of posixTokens(part)) add(token);
+ }
+ return [...new Set(refs)];
+}
+
 function riskyShell(command, cwd) {
  const text = String(command || '');
+ if (!text.trim()) return false;
  if (RISKY_SHELL.some(re => re.test(text))) return true;
  // Match read_file/list_files in Auto mode: pure read-only shell commands never mutate files or system state.
- if (commandEffect(text) === 'read' && !READ_ONLY_UNSAFE.some(re => re.test(text))) return false;
+ const effect = commandEffect(text);
+ if (effect === 'read' && !READ_ONLY_UNSAFE.some(re => re.test(text))) return false;
  const checked = text.replace(SAFE_DEV, '');
  if (OUTSIDE_SHELL.some(re => re.test(checked))) return true;
- for (const match of checked.matchAll(ABSOLUTE)) if (!inside(cwd, match[1])) return true;
+ const refs = commandPathRefs(text);
+ if (refs.some(ref => protectedPath(ref, cwd))) return true;
+ for (const ref of refs) if (!withinWorkspace(cwd, ref)) return true;
+ for (const match of checked.matchAll(ABSOLUTE)) if (!withinWorkspace(cwd, match[1])) return true;
+ if (effect === 'delete') {
+  // Deleting is judged by what it deletes: targets from the command's own arguments; when those are temp variables
+  // the old target reader skips, the parsed path references stand in. None at all (a hidden variable, a bare pipeline
+  // stage) still waits. Leaving the project root out of reach keeps the repo.
+  const targets = commandPlaces(text, cwd).map(item => item.title).filter(Boolean);
+  if (!targets.length) targets.push(...refs);
+  if (!targets.length) return true;
+  return targets.some(target => !withinWorkspace(cwd, target) || protectedPath(target, cwd) || reachesRoot(cwd, target));
+ }
  return false;
 }
 
@@ -832,7 +928,7 @@ function host(url) {
 
 function browserApproval(name, args, ask, apart, cwd, panel = null) {
  if (name === 'browser_upload') return true; // Full access returned false before this policy; ASK/AUTO approve external transfer.
- if (name === 'browser_screenshot' && args.save_to !== undefined) return ask || !inside(cwd, args.save_to);
+ if (name === 'browser_screenshot' && args.save_to !== undefined) return ask || !withinWorkspace(cwd, args.save_to) || protectedPath(args.save_to, cwd);
  if (BROWSER_FREE.has(name)) return false;
  if (name === 'browser_tabs') return ask && args.action === 'new' && !!args.url;
  if (ask) return true;
@@ -876,8 +972,8 @@ function needsApproval(name, args, { mode, cwd, attached = [], apart = null, pan
   case 'pdf_pages': return ask && !inside(cwd, args.path || '.') && !attachedFile(pdfs, cwd, args.path);
   case 'list_files': return ask && !inside(cwd, args.path || '.');
   case 'write_file':
-  case 'edit_file': return ask || !inside(cwd, args.path);
-  case 'video_frames': return (ask && !inside(cwd, args.path) && !attachedFile(videos, cwd, args.path)) || (!!args.save_to && (ask || !inside(cwd, args.save_to)));
+  case 'edit_file': return ask || !withinWorkspace(cwd, args.path) || protectedPath(args.path, cwd);
+  case 'video_frames': return (ask && !inside(cwd, args.path) && !attachedFile(videos, cwd, args.path)) || (!!args.save_to && (ask || !withinWorkspace(cwd, args.save_to) || protectedPath(args.save_to, cwd)));
   case SHELL.tool: return ask || riskyShell(args.command, cwd);
   case 'git': return !readOnlyGit(args.args) && (ask || riskyGit(args.args));
   case 'web_search':

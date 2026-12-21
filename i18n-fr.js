@@ -203,6 +203,7 @@
  'approve.resetting': 'Réinitialisation…',
  'approve.resetFailed': 'Échec de la réinitialisation. Réessayer',
  'approve.always.kind': 'Pour ce type d’action dans cette conversation uniquement. Réinitialisez depuis son menu.',
+ 'approve.always.auto': 'Pour cette action dans ce dossier, dans toutes ses conversations. Réinitialisez depuis le menu d’une conversation.',
  'approve.always.exact': 'Uniquement cette commande exacte dans ce dossier et cette conversation.',
  'approve.always.files': 'Pour les modifications dans ce dossier du projet et cette conversation uniquement.',
  'approve.always.file': 'Uniquement les modifications de ce fichier dans cette conversation.',

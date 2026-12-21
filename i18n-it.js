@@ -203,6 +203,7 @@
  'approve.resetting': 'Reimpostazione permessi…',
  'approve.resetFailed': 'Reimpostazione non riuscita. Riprova',
  'approve.always.kind': 'Per questo tipo di azione solo in questa chat. Reimposta dal menu della chat.',
+ 'approve.always.auto': 'Per questa azione in questa cartella, in tutte le sue chat. Reimposta dal menu di una chat.',
  'approve.always.exact': 'Solo questo comando esatto in questa cartella e in questa chat.',
  'approve.always.files': 'Per le modifiche in questa cartella del progetto, solo in questa chat.',
  'approve.always.file': 'Solo modifiche a questo file e solo in questa chat.',

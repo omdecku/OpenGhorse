@@ -207,6 +207,7 @@ window.I18nMore.pt = {
  'approve.resetting': 'Redefinindo permissões…',
  'approve.resetFailed': 'Não foi possível redefinir. Tente novamente',
  'approve.always.kind': 'Para este tipo de ação apenas neste chat. Redefina no menu do chat.',
+ 'approve.always.auto': 'Para esta ação nesta pasta, em todos os chats dela. Redefina no menu de um chat.',
  'approve.always.exact': 'Apenas este comando exato nesta pasta e neste chat.',
  'approve.always.files': 'Para alterações nesta pasta do projeto, apenas neste chat.',
  'approve.always.file': 'Apenas alterações neste arquivo, somente neste chat.',

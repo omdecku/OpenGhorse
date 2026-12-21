@@ -206,6 +206,7 @@
  'approve.resetting': '正在重置权限…',
  'approve.resetFailed': '重置失败，请重试',
  'approve.always.kind': '仅限本对话中的此类操作，可在对话菜单中重置。',
+ 'approve.always.auto': '仅限本文件夹中的此操作，适用于其中的所有对话，可在对话菜单中重置。',
  'approve.always.exact': '仅限本文件夹与本对话中的此精确命令。',
  'approve.always.files': '仅限本对话中此项目文件夹内的修改。',
  'approve.always.file': '仅限本对话中对此文件的修改。',

@@ -139,10 +139,12 @@ async function main() {
  await chat.useTool(conv, turn(), view, call('browser_click', { ref: 1 })); const normalAsked = asked;
  await chat.useTool(conv, turn(), view, call('browser_click', { ref: 2 }));
  check('A remembered normal click never suppresses the purchase prompt', asked === normalAsked + 1);
- const command = 'Remove-Item x'; await live.lib.allowPermission('a', rule(A.shell, { command }).key);
+ const command = 'Stop-Process -Name x'; await live.lib.allowPermission('a', rule(A.shell, { command }).key);
  chat.settings.mode = 'auto'; const autoAsked = asked;
  await chat.useTool(conv, turn(), view, call(A.shell, { command }));
  check('ASK exceptions do not change AUTO’s safeguards', asked === autoAsked + 1);
+ await chat.useTool(conv, turn(), view, call(A.shell, { command: 'Remove-Item x' }));
+ check('AUTO deletes inside the project without a card', asked === autoAsked + 1);
  check('The original ASK mode itself was never changed by a grant', live.lib.chat('a').mode === undefined);
  console.log(`\n${count} checks passed`);
 }
