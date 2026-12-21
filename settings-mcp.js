@@ -79,8 +79,9 @@ function splitArgs(line) {
 }
 
 class McpSettings {
- constructor({ root }) {
+ constructor({ root, settings = null }) {
   this.root = root;
+  this.settings = settings;
   if (!root) return;
 
   // Unified hub state
@@ -1459,6 +1460,37 @@ class McpSettings {
   }
  }
 
+ pluginScopeOptions(p) {
+  const current = String(p.models || '').trim();
+  const models = (this.settings?.models || []).filter(m => m && !m.media);
+  const groups = new Map();
+  for (const model of models) {
+   const provider = model.provider || 'other';
+   if (!groups.has(provider)) groups.set(provider, []);
+   groups.get(provider).push(model);
+  }
+  const opts = [`<option value=""${!current ? ' selected' : ''}>${esc(t('ext.plugin.scope.all'))}</option>`];
+  const seen = new Set(['']);
+  for (const [provider, items] of groups) {
+   const name = this.settings?.providerName?.(provider) || provider;
+   const allVal = `${provider}:*`;
+   opts.push(`<optgroup label="${esc(name)}">`);
+   if (!seen.has(allVal) && !seen.has(allVal.toLowerCase())) {
+    seen.add(allVal.toLowerCase());
+    opts.push(`<option value="${esc(allVal)}"${current.toLowerCase() === allVal.toLowerCase() ? ' selected' : ''}>${esc(t('settings.wrappers.allOf', { provider: name }))}</option>`);
+   }
+   for (const model of items) {
+    const id = String(model.id || '').toLowerCase();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    opts.push(`<option value="${esc(model.id)}"${current.toLowerCase() === id ? ' selected' : ''}>${esc(model.name || model.id)}</option>`);
+   }
+   opts.push('</optgroup>');
+  }
+  if (current && !seen.has(current.toLowerCase())) opts.push(`<option value="${esc(current)}" selected>${esc(current)}</option>`);
+  return opts.join('');
+ }
+
  pluginCardHtml(p, starterMeta = null) {
   const expanded = this.pluginExpanded.has(p.id);
   const confirmDel = this.pluginConfirmRemove.has(p.id);
@@ -1492,6 +1524,10 @@ class McpSettings {
        ${metaLine ? `<span class="ext-v1-inline-meta">${esc(metaLine)}</span>` : ''}
       </div>
       ${p.description ? `<p class="ext-v1-row-desc">${esc(p.description)}</p>` : ''}
+      <div class="ext-plugin-scope-row">
+       <span class="ext-plugin-scope-label">${esc(t('ext.plugin.scope'))}</span>
+       <select class="ext-plugin-scope" aria-label="${esc(t('ext.plugin.scope'))}" title="${esc(t('ext.plugin.scope.hint'))}">${this.pluginScopeOptions(p)}</select>
+      </div>
       <button type="button" class="mcp-expand-btn ext-v1-expand${expanded ? ' is-open' : ''}" data-pact="expand">
        <span>${esc(parts.join(' · ') || t('mcp.card.show'))}</span>
        ${CHEVRON_SVG}
@@ -1510,6 +1546,14 @@ class McpSettings {
  bindPluginCardEvents() {
   for (const card of this.pluginInstalledWrap.querySelectorAll('[data-plugin-id]')) {
    const id = card.dataset.pluginId;
+   const scope = card.querySelector('.ext-plugin-scope');
+   if (scope) scope.addEventListener('change', async event => {
+    event.stopPropagation();
+    const res = await Plugins.setModels(id, scope.value);
+    if (!res?.ok) { this.setPluginStatus(res?.error || 'Error', 'error'); return; }
+    await Plugins.refresh();
+    this.renderPlugins();
+   });
    card.addEventListener('click', async e => {
     const btn = e.target.closest('[data-pact]');
     if (!btn) return;

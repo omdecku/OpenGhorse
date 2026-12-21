@@ -55,7 +55,7 @@ function matchModel(pattern, config) {
  if (!pattern || !config || typeof config !== 'object') return false;
  const id = String(config.id || '').trim().toLowerCase();
  const provider = String(config.provider || '').trim().toLowerCase();
- const api = String(config.api || '').trim().toLowerCase();
+ const api = String(config.api || config.model || '').trim().toLowerCase();
  if (!id && !provider && !api) return false;
  for (const part of String(pattern).split(',')) {
   const p = part.trim().toLowerCase();
@@ -276,7 +276,7 @@ class UserContext {
   if (text) parts.push(`# Model-specific instructions\n${PROMPT.modelInstructions}\n<model_instructions>\n${text}\n</model_instructions>`);
   const names = this.skillsFor(config);
   if (names.length && window.Skills?.content) {
-   const blocks = (await Promise.all(names.map(name => window.Skills.content(name, folder).catch(() => null)))).filter(Boolean);
+   const blocks = (await Promise.all(names.map(name => window.Skills.content(name, folder, config).catch(() => null)))).filter(Boolean);
    if (blocks.length) parts.push(`# Always-on skills for this model\n${PROMPT.modelSkills}\n\n${blocks.join('\n\n')}`);
   }
   return parts.join('\n\n');
