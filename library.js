@@ -257,8 +257,9 @@ class Library {
   this.forget(id);
   this.changed();
   this.removeFiles(id);
-  // Its routines go with it: they would have nowhere to run.
+  // Its routines go with it: they would have nowhere to run; its checkpoints leave its folder.
   window.Routines?.forget(id);
+  window.openghost?.checkpoints?.drop?.(this.cwdOf(chat), chat.id).catch(() => {});
   if (this.isHome(chat)) window.openghost?.releaseFolder?.(this.cwdOf(chat)).catch(() => {});
  }
 
@@ -274,6 +275,7 @@ class Library {
   for (const chat of gone) {
    this.removeFiles(chat.id);
    window.Routines?.forget(chat.id);
+   window.openghost?.checkpoints?.drop?.(this.cwdOf(chat), chat.id).catch(() => {});
   }
   return gone.map(chat => chat.id);
  }

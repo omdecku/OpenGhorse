@@ -256,6 +256,15 @@ contextBridge.exposeInMainWorld('openghost', {
   changes: token => ipcRenderer.invoke('tool:changes', token),
   ports: () => ipcRenderer.invoke('tool:ports'),
  },
+ // Turn checkpoints (desktop/checkpoints.js): a project folder as a message left it, kept in hidden git refs; what a
+ // restore would touch, putting the files back, whether a chat has any, and letting them go with the chat.
+ checkpoints: {
+  has: (folder, chat) => ipcRenderer.invoke('checkpoints:has', folder, chat),
+  capture: (folder, chat, at) => ipcRenderer.invoke('checkpoints:capture', folder, chat, at),
+  preview: (folder, chat, at) => ipcRenderer.invoke('checkpoints:preview', folder, chat, at),
+  restore: (folder, chat, at) => ipcRenderer.invoke('checkpoints:restore', folder, chat, at),
+  drop: (folder, chat) => ipcRenderer.invoke('checkpoints:drop', folder, chat),
+ },
  // What the app looks at itself before a step of the agent's plan is closed.
  proof: {
   facts: file => ipcRenderer.invoke('proof:facts', file),

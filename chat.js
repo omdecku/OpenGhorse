@@ -39,6 +39,9 @@ const TITLE_PROMPT = 'Name this conversation in 2 to 5 words in the language of 
 // `words`, `long`: a reply with more words than that, or that long, is the model talking, not a name.
 const TITLE_INPUT = { user: 1500, reply: 800, max: 60, words: 8, long: 120 };
 const CONTEXT = { reserve: 0.1, chars: 3.2, image: 1200 };
+// Restore files (desktop/checkpoints.js): how many of the files a restore touches are listed under the message, and
+// how long the second click waits for the first.
+const RESTORE = { shown: 12, confirm: 8000 };
 // How many pages of PDFs go along with one message as pictures, at most.
 const PDF_PICTURES = 16;
 const COMPACT = {
@@ -2558,6 +2561,8 @@ class Chat {
  }
 
  async onClick(event) {
+  const restore = event.target.closest('.message-restore');
+  if (restore) { this.restoreAt(restore); return; }
   const fork = event.target.closest('.message-fork'), back = event.target.closest('.thread-fork-name');
   if (fork) { this.forkAt(fork.closest('.message')); return; }
   const second = event.target.closest('.message-second');
@@ -2687,6 +2692,7 @@ class Chat {
   // The message counts once its attachments are read, before the first request: a long text or a file pasted in is
   // what could carry the chat past its limit at once.
   return this.drive(conv, turn, async () => {
+   await this.checkpoint(conv, entry);
    const ruled = await this.rulePrompt(conv, turn, entry);
    await this.compose(conv, entry, prompt);
    if (ruled) entry.content = withNote(entry.content, ruled);
@@ -6586,6 +6592,7 @@ class Chat {
   window.MessageDates?.sync(conv.list);
   MessageFold.settle(conv.list);
   settle(conv.list);
+  this.syncCheckpoints(conv);
  }
 
  // How tall a reply will about stand, told from its words alone.
@@ -6604,7 +6611,7 @@ class Chat {
    window.MessageDates?.mark(el, entry.at ?? entry.routine.at);
    return el;
   }
-  if (entry.role === 'user') return this.userMessage(this.promptOf(entry));
+  if (entry.role === 'user') return this.userMessage(this.promptOf(entry), conv);
   if (entry.role === 'compact') return entry.slot ? null : this.compactNotice(false, null, entry.count);
   if (entry.role === 'multi' && window.MultiChat) return new MultiChat.MultiTurnView({ entry, conv, chat: this, live: false }).el;
   if (entry.role === 'fork') return this.forkNotice(entry);
@@ -6680,10 +6687,12 @@ class Chat {
 
  // Under a message: Copy, and in a chat of the app's window, Fork from here. `copy`: whether there are words to copy.
  // Under a reply (`reply`) in Chat mode, also Compare with… another model (styles show it under the last reply only).
- toolbar(copy = true, at = null, reply = false) {
+ // Under a message of the user's (`restore`), Restore files to this message when its folder keeps checkpoints.
+ toolbar(copy = true, at = null, reply = false, restore = false) {
   const tools = document.createElement('div');
   tools.className = 'message-tools';
   const buttons = (copy ? `<button class="md-copy message-copy" type="button" aria-label="${I18n.t('message.copy')}">${Markdown.COPY_ICON}</button>` : '')
+   + (restore ? `<button class="md-copy message-restore" type="button" hidden aria-label="${I18n.t('message.restore')}" title="${I18n.t('message.restore')}">${Glyphs.rewind}</button>` : '')
    + (this.forkable ? `<button class="md-copy message-fork" type="button" aria-label="${I18n.t('message.fork')}" title="${I18n.t('message.fork')}">${Glyphs.fork}</button>` : '')
    + (reply && copy && this.secondable ? `<button class="md-copy message-second" type="button" aria-label="${I18n.t('multi.second')}" title="${I18n.t('multi.second.hint')}">${MultiChat.compareSign()}</button>` : '');
   tools.innerHTML = buttons ? `<span class="message-tool-actions">${buttons}</span>` : '';
@@ -6696,6 +6705,11 @@ class Chat {
  // list to show them in.
  get forkable() {
   return !window.openghost?.quick;
+ }
+
+ // Restoring files is for a chat of a project folder the agent works in; the quick window keeps no checkpoints.
+ restorable(conv) {
+  return !window.openghost?.quick && !!window.openghost?.checkpoints && !!conv && this.agent(conv);
  }
 
  // A second opinion is asked in the app's window, where the model list it is picked from lives (script.js sets
@@ -6794,6 +6808,104 @@ class Chat {
   const md = Chat.toMarkdown(title, conv.messages, nameOf);
   if (!md) return false;
   return window.openghost.saveMarkdown(title, md);
+ }
+
+ // Before a turn works in its folder: the folder as the user left it, under this message's instant, so the turn's
+ // changes can be put back (desktop/checkpoints.js). A folder that is not a git repo of its own keeps nothing, and the
+ // turn goes on just the same.
+ async checkpoint(conv, entry) {
+  if (!this.restorable(conv) || entry?.role !== 'user' || !entry.at) return;
+  const res = await window.openghost.checkpoints.capture(this.cwd(conv), conv.id, entry.at).catch(() => null);
+  if (!res?.ok) return;
+  conv.checkpoints = true;
+  this.syncCheckpoints(conv);
+ }
+
+ // Whether the chat keeps checkpoints at all: the restore buttons under its messages show only when it does.
+ async syncCheckpoints(conv = this.active) {
+  const buttons = [...(conv?.list?.querySelectorAll('.message-restore') || [])];
+  if (!buttons.length) return;
+  if (conv.checkpoints === undefined) {
+   if (!this.restorable(conv)) return;
+   const kept = await window.openghost.checkpoints.has(this.cwd(conv), conv.id).catch(() => false);
+   if (conv.checkpoints === undefined) conv.checkpoints = kept;
+  }
+  for (const button of buttons) button.hidden = !conv.checkpoints;
+ }
+
+ // Restore the folder to a message of the user's: the first click lists the files a restore would touch, and a second
+ // click within a few seconds puts them back, with a quiet line saying what was done. A turn or another agent at work
+ // in the folder is refused, as is a folder that is not a git repo of its own.
+ async restoreAt(button) {
+  const el = button.closest('.message.is-user'), conv = el?.closest('.thread-list')?.__conversation;
+  const entry = conv?.messages.find(item => this.nodes.get(item) === el);
+  if (!el || !conv?.record || !this.restorable(conv) || !entry?.at || el.classList.contains('is-queued')) return;
+  const folder = this.cwd(conv);
+  const busy = () => !!conv.turn || !!conv.locked || window.Helpers?.working?.(conv)?.length > 0 || Desk.others(conv, folder).length > 0;
+  if (this.restoreArmed?.button === button) {
+   clearTimeout(this.restoreArmed.timer);
+   this.restoreArmed = null;
+   this.disarmRestore(button, el);
+   if (busy()) { this.restoreNote(el, I18n.t('message.restore.busy')); return; }
+   button.disabled = true;
+   const res = await window.openghost.checkpoints.restore(folder, conv.id, entry.at).catch(() => null);
+   button.disabled = false;
+   if (res?.ok) { this.restoreNote(el, I18n.t(res.count ? 'message.restore.done' : 'message.restore.none', { n: res.count })); return; }
+   this.restoreNote(el, this.restoreWhy(res?.reason));
+   return;
+  }
+  if (this.restoreArmed) {
+   clearTimeout(this.restoreArmed.timer);
+   this.disarmRestore(this.restoreArmed.button, this.restoreArmed.el);
+   this.restoreArmed = null;
+  }
+  if (busy()) { this.restoreNote(el, I18n.t('message.restore.busy')); return; }
+  button.disabled = true;
+  const res = await window.openghost.checkpoints.preview(folder, conv.id, entry.at).catch(() => null);
+  button.disabled = false;
+  if (!res?.ok) { this.restoreNote(el, this.restoreWhy(res?.reason)); return; }
+  if (!res.count) { this.restoreNote(el, I18n.t('message.restore.none')); return; }
+  if (!el.isConnected) return;
+  const label = I18n.t('message.restore.confirm', { n: res.count });
+  button.classList.add('is-confirming');
+  button.title = label;
+  button.setAttribute('aria-label', label);
+  const shown = res.files.slice(0, RESTORE.shown), more = res.count - shown.length;
+  this.restoreNote(el, I18n.t('message.restore.list', { n: res.count }), shown.join('\n') + (more > 0 ? `\n${I18n.t('message.restore.more', { n: more })}` : ''));
+  const timer = setTimeout(() => {
+   if (this.restoreArmed?.button !== button) return;
+   this.restoreArmed = null;
+   this.disarmRestore(button, el);
+  }, RESTORE.confirm);
+  this.restoreArmed = { button, el, timer };
+ }
+
+ disarmRestore(button, el) {
+  button.classList.remove('is-confirming');
+  button.title = I18n.t('message.restore');
+  button.setAttribute('aria-label', I18n.t('message.restore'));
+  el?.querySelector('.message-restore-note')?.remove();
+ }
+
+ restoreNote(el, text, files = '') {
+  el.querySelector('.message-restore-note')?.remove();
+  const note = document.createElement('div');
+  note.className = 'message-note message-restore-note';
+  note.textContent = text;
+  if (files) {
+   const list = document.createElement('div');
+   list.className = 'message-restore-list';
+   list.textContent = files;
+   note.append(list);
+  }
+  el.append(note);
+ }
+
+ restoreWhy(reason) {
+  if (reason === 'missing') return I18n.t('message.restore.missing');
+  if (reason === 'not-git' || reason === 'not-root' || reason === 'no-folder') return I18n.t('message.restore.unavailable');
+  if (reason === 'busy') return I18n.t('message.restore.busy');
+  return I18n.t('message.restore.failed');
  }
 
  // Fork a whole chat (the dots' menu of its row): all of it, but a turn still going on stays out, it is not done.
@@ -6981,7 +7093,7 @@ class Chat {
   return button;
  }
 
- userMessage({ text, attachments, at }) {
+ userMessage({ text, attachments, at }, conv = this.active) {
   const el = document.createElement('div');
   el.className = 'message is-user';
   // A video sent the moment it was added may still be having its frame taken: the attachments come in once it is there.
@@ -7022,7 +7134,7 @@ class Chat {
    MessageFold.watch(bubble);
    el.append(bubble);
   }
-  el.append(this.toolbar(!!text, at));
+  el.append(this.toolbar(!!text, at, false, this.restorable(conv)));
   el.__entry = { content: text, at };
   window.MessageDates?.mark(el, at);
   return el;

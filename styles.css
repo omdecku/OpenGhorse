@@ -2802,6 +2802,30 @@ ghost-thinking {
   display: none;
 }
 
+/* Restore files to a message (desktop/checkpoints.js): shown only when the chat keeps checkpoints, red once clicked and
+   waiting for the second click, with the files a restore would touch listed under the message. */
+.message-restore[hidden] {
+  display: none;
+}
+
+/* Beats the later `.md-copy:hover` rule, so the red stays while the pointer is over it. */
+.md-copy.message-restore.is-confirming {
+  background: rgba(var(--danger-rgb), 0.14);
+  color: rgb(var(--danger-rgb));
+}
+
+.message-restore-note {
+  max-width: 440px;
+  overflow-wrap: anywhere;
+}
+
+.message-restore-list {
+  margin-top: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: var(--small-font-size);
+  white-space: pre-line;
+}
+
 @keyframes message-tools-in {
   from {
     opacity: 0;

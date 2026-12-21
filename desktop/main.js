@@ -4,6 +4,7 @@ const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, nativeTheme, shell
 const fs = require('node:fs');
 const path = require('node:path');
 const Tools = require('./tools');
+const Checkpoints = require('./checkpoints');
 const Browser = require('./browser');
 const LLM = require('./llm');
 const Keys = require('./keys');
@@ -371,6 +372,12 @@ ipcMain.handle('tool:mark', (event, folder) => fromApp(event) ? Tools.mark(folde
 ipcMain.handle('tool:changed', (event, token) => fromApp(event) ? Tools.changed(token) : []);
 ipcMain.handle('tool:ports', event => fromApp(event) ? Tools.ports() : []);
 ipcMain.handle('tool:changes', (event, token) => fromApp(event) ? Tools.changes(token) : { touched: [], added: [], removed: [] });
+// Turn checkpoints (desktop/checkpoints.js): a chat's project folder as a message left it, kept in hidden git refs.
+ipcMain.handle('checkpoints:has', (event, folder, chat) => fromApp(event) ? Checkpoints.has(folder, chat) : false);
+ipcMain.handle('checkpoints:capture', (event, folder, chat, at) => fromApp(event) ? Checkpoints.capture(folder, chat, at) : { ok: false, reason: 'not-allowed' });
+ipcMain.handle('checkpoints:preview', (event, folder, chat, at) => fromApp(event) ? Checkpoints.preview(folder, chat, at) : { ok: false, reason: 'not-allowed' });
+ipcMain.handle('checkpoints:restore', (event, folder, chat, at) => fromApp(event) ? Checkpoints.restore(folder, chat, at) : { ok: false, reason: 'not-allowed' });
+ipcMain.handle('checkpoints:drop', (event, folder, chat) => fromApp(event) ? Checkpoints.drop(folder, chat) : { ok: false, reason: 'not-allowed' });
 // What the app looks at itself before a step of the agent's plan is closed (desktop/proof.js).
 ipcMain.handle('proof:facts', (event, file) => fromApp(event) ? Proof.facts(file) : { exists: false });
 ipcMain.handle('proof:project', (event, cwd) => fromApp(event) ? Proof.project(cwd) : { checks: [], tests: false });
