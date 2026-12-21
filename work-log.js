@@ -155,7 +155,7 @@ function diffBlock(diff, omitted) {
  return box;
 }
 
-function expandable(row, label, detail) {
+function expandable(row, label, detail, key = null, opened = null) {
  const wrap = el('div', `work-log-row ${row}`);
  const has = detail.children.length > 0;
  if (!has) {
@@ -166,19 +166,21 @@ function expandable(row, label, detail) {
  }
  const button = el('button', 'work-log-step');
  button.type = 'button';
- button.setAttribute('aria-expanded', 'false');
+ const open = !!(opened && key != null && opened.has(key));
+ button.setAttribute('aria-expanded', String(open));
  for (const part of label) button.append(part);
- detail.hidden = true;
+ detail.hidden = !open;
  button.addEventListener('click', () => {
-  const open = button.getAttribute('aria-expanded') !== 'true';
-  button.setAttribute('aria-expanded', String(open));
-  detail.hidden = !open;
+  const next = button.getAttribute('aria-expanded') !== 'true';
+  button.setAttribute('aria-expanded', String(next));
+  detail.hidden = !next;
+  if (opened && key != null) { if (next) opened.add(key); else opened.delete(key); }
  });
  wrap.append(button, detail);
  return wrap;
 }
 
-function toolRow(row) {
+function toolRow(row, key = null, opened = null) {
  const detail = el('div', 'work-log-detail');
  if (row.args) detail.append(block('is-args', I18n.t('work.args'), row.args));
  if (row.diff?.length) detail.append(diffBlock(row.diff, row.diffMore || 0));
@@ -186,26 +188,39 @@ function toolRow(row) {
  const label = [el('span', 'work-log-verb', row.verb)];
  if (row.what) label.push(el('span', 'work-log-what', ` ${row.what}`));
  if (row.status === 'error') label.push(el('span', 'work-log-flag', I18n.t('work.result.error')));
- return expandable('is-tool', label, detail);
+ return expandable(`is-tool${row.status === 'pending' ? ' is-pending' : ''}`, label, detail, key, opened);
 }
 
-function thinkRow(row) {
+function thinkRow(row, key = null, opened = null) {
  const detail = el('div', 'work-log-detail');
  detail.append(block('is-thought', '', row.text));
- return expandable('is-think', [el('span', 'work-log-verb', I18n.t('work.thinking'))], detail);
+ return expandable('is-think', [el('span', 'work-log-verb', I18n.t('work.thinking'))], detail, key, opened);
+}
+
+const dataOf = list => Array.isArray(list) ? list.filter(row => row && (row.kind === 'think' || row.kind === 'tool')) : [];
+
+// Paints the rows of a live list into `body`, keeping the rows the user opened open across updates (`state.opened`).
+function fill(body, list, state = {}) {
+ const data = dataOf(list), opened = state.opened || (state.opened = new Set());
+ body.textContent = '';
+ data.forEach((row, k) => {
+  const key = row.kind === 'tool' && row.id ? `t:${row.id}` : `${k}:${row.kind}`;
+  body.append(row.kind === 'think' ? thinkRow(row, key, opened) : toolRow(row, key, opened));
+ });
+ return data.length;
 }
 
 // The work-log element for a reply's turn, or null when the turn left no readable steps.
 function build(list) {
- const data = Array.isArray(list) ? list.filter(row => row && (row.kind === 'think' || row.kind === 'tool')) : [];
+ const data = dataOf(list);
  if (!data.length || typeof document === 'undefined') return null;
  const root = el('div', 'work-log');
  root.append(el('div', 'work-log-head', I18n.t('work.steps', { n: data.length })));
  const body = el('div', 'work-log-list');
- for (const row of data) body.append(row.kind === 'think' ? thinkRow(row) : toolRow(row));
+ fill(body, data);
  root.append(body);
  return root;
 }
 
-window.WorkLog = { collect, rows, build, cut, MOST };
+window.WorkLog = { collect, rows, build, fill, cut, MOST };
 })();

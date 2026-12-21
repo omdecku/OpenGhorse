@@ -4332,6 +4332,55 @@ button.work-log-step:focus-visible {
   color: rgba(var(--fg-rgb), 0.5);
 }
 
+/* While the turn works, the same quiet line opens the steps as they come (work-log.js): above the reply's words, with a
+   count beside them and the rows below. The finished reply's fold takes over when the answer stands. */
+.work-live {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  margin-bottom: 2px;
+}
+
+.work-live .work-fold {
+  align-self: flex-start;
+  margin: 0;
+  padding-left: 0;
+}
+
+.work-live-count {
+  min-width: 17px;
+  margin-left: 2px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: rgba(var(--fg-rgb), 0.07);
+  color: rgba(var(--fg-rgb), 0.5);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 15px;
+  text-align: center;
+}
+
+.work-live + .message-content:not(:empty) {
+  margin-top: 4px;
+}
+
+.work-live .work-log {
+  width: 100%;
+  margin: 3px 0 4px;
+}
+
+.work-log-row.is-pending .work-log-verb {
+  color: rgba(var(--fg-rgb), 0.62);
+  animation: work-log-pending 1.4s ease-in-out infinite;
+}
+
+@keyframes work-log-pending {
+  50% {
+    opacity: 0.4;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .work-fold {
     animation: none;
@@ -4350,6 +4399,10 @@ button.work-log-step:focus-visible {
   button.work-log-step,
   button.work-log-step::before {
     transition: none;
+  }
+
+  .work-log-row.is-pending .work-log-verb {
+    animation: none;
   }
 }
 
