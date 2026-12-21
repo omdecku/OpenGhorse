@@ -6362,7 +6362,8 @@ class Chat {
    const el = this.nodes.get(item);
    if (el?.isConnected) work.push(el);
   }
-  if (!at && !work.length) return;
+  const steps = window.WorkLog?.collect(conv.messages, turn.id) || [];
+  if (!at && !work.length && !steps.length) return;
   entry.finalAt = at;
   if (at > 0) {
    // What was said on the way keeps its own block above the answer, so the answer can stand alone with the work shut.
@@ -6383,8 +6384,15 @@ class Chat {
   const list = conv.list, order = new Map([...list.children].map((el, k) => [el, k]));
   const items = [...new Set(work.filter(el => el?.isConnected && order.has(el)))].sort((a, b) => order.get(a) - order.get(b));
   const inner = finalEl.querySelector(':scope > .message-work');
-  const hidden = inner ? [...items, inner] : items;
+  const entry = finalEl.__entry;
+  const steps = entry?.turn != null && window.WorkLog ? window.WorkLog.rows(window.WorkLog.collect(conv.messages, entry.turn), this.cwd(conv)) : [];
+  const log = window.WorkLog?.build(steps) || null;
+  const hidden = [...items, ...(inner ? [inner] : []), ...(log ? [log] : [])];
   if (!hidden.length || !finalEl.isConnected) return;
+  if (log) {
+   finalEl.querySelector(':scope > .work-log')?.remove();
+   finalEl.insertBefore(log, inner ? inner.nextSibling : finalEl.firstChild);
+  }
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'work-fold';

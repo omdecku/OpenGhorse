@@ -1,0 +1,211 @@
+(() => {
+'use strict';
+
+// The steps behind a finished reply, read from what the turn already saved (chat.js openPart/loop): what the model
+// thought where the provider gave readable reasoning, the tools it called with their arguments and paired results, and
+// the lines an edit changed. They are shown inside the quiet "Work process" fold when it is opened, never on their own.
+// A provider's own blocks (step.native: signed thinking, encrypted reasoning) are never read here, and every value is
+// put on the page as text.
+const MOST = { steps: 200, chars: 2000, head: 1200, tail: 600, rows: 80, line: 400 };
+
+function textOf(value) {
+ if (typeof value === 'string') return value;
+ if (Array.isArray(value)) return value.filter(part => typeof part?.text === 'string').map(part => part.text).join('\n');
+ if (value && typeof value.text === 'string') return value.text;
+ return '';
+}
+
+const more = omitted => I18n.t('work.more', { n: omitted });
+
+// Long text keeps its start and says how much was left out; output of a command keeps both ends.
+function cut(text, max = MOST.chars) {
+ const said = String(text ?? '');
+ return said.length > max ? `${said.slice(0, max)}\n${more(said.length - max)}` : said;
+}
+
+function headTail(text, max = MOST.chars, head = MOST.head, tail = MOST.tail) {
+ const said = String(text ?? '');
+ if (said.length <= max) return said;
+ const first = Math.max(0, Math.min(head, max - Math.min(tail, said.length)));
+ const last = Math.min(tail, said.length - first);
+ const omitted = said.length - first - last;
+ return omitted > 0 ? `${said.slice(0, first)}\n${more(omitted)}\n${said.slice(said.length - last)}` : said;
+}
+
+function parsed(call) {
+ const raw = call?.function?.arguments;
+ if (raw && typeof raw === 'object') return { args: raw, raw: '' };
+ const text = typeof raw === 'string' ? raw : '';
+ if (!text.trim()) return { args: {}, raw: '' };
+ try {
+  const value = JSON.parse(text);
+  return value && typeof value === 'object' && !Array.isArray(value) ? { args: value, raw: '' } : { args: {}, raw: text };
+ } catch {
+  return { args: {}, raw: text };
+ }
+}
+
+// The arguments worth opening a step for: the command of a shell or git step, the path, address or words of the rest.
+function argText(name, args, raw) {
+ if (raw) return cut(raw);
+ const parts = [], add = (key, value) => {
+  if (value === undefined || value === null || value === '') return;
+  parts.push(`${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`);
+ };
+ if (name === AgentTools.shell) add('command', args.command);
+ else if (name === 'git') add('git', `git ${(Array.isArray(args.args) ? args.args : [args.args]).filter(Boolean).join(' ')}`);
+ else for (const [key, value] of Object.entries(args)) {
+  if (name === 'edit_file' && (key === 'old_string' || key === 'new_string')) continue;
+  add(key, value);
+ }
+ return cut(parts.join('\n'));
+}
+
+const clip = line => typeof line === 'string' && line.length > MOST.line ? `${line.slice(0, MOST.line)}…` : line;
+
+// The changed lines of an edit, from the same rows the live glance shows (agent-line.js).
+function editRows(args) {
+ const was = typeof args.old_string === 'string' ? args.old_string : '', now = typeof args.new_string === 'string' ? args.new_string : '';
+ if (was === now) return null;
+ const all = AgentLine.rows(was, now).map(row => {
+  if (row.kind === 'same') return { kind: 'same', text: clip(row.text) };
+  if (row.kind === 'swap') return { kind: 'swap', was: clip(row.was), now: clip(row.now) };
+  if (row.kind === 'del') return { kind: 'del', was: clip(row.was) };
+  return { kind: 'add', now: clip(row.now) };
+ });
+ if (!all.length) return null;
+ return { rows: all.slice(0, MOST.rows), more: Math.max(0, all.length - MOST.rows) };
+}
+
+const failed = output => /^Error\b/.test(output) || /^Exit code (?!0\b)/.test(output);
+
+// The steps of one turn, in the order the model made them, from every assistant part that carries its id.
+function collect(messages, turnId) {
+ const out = [];
+ if (turnId == null || !Array.isArray(messages)) return out;
+ for (const entry of messages) {
+  if (entry?.role !== 'assistant' || entry.turn !== turnId || !Array.isArray(entry.steps)) continue;
+  for (const step of entry.steps) {
+   if (out.length >= MOST.steps) return out;
+   if (step && typeof step === 'object') out.push(step);
+  }
+ }
+ return out;
+}
+
+// Plain rows for the page: a thought for each step with readable reasoning_content, and a tool row for each call with
+// its label (AgentLine.deed), arguments, paired result and, for an edit, its changed lines. `native` is never touched.
+function rows(steps, cwd = '') {
+ const list = Array.isArray(steps) ? steps : [], results = new Map();
+ for (const step of list) if (step?.role === 'tool' && typeof step.tool_call_id === 'string') results.set(step.tool_call_id, textOf(step.content));
+ const out = [];
+ for (const step of list) {
+  if (!step || step.role !== 'assistant') continue;
+  const thought = textOf(step.reasoning_content).trim();
+  if (thought) out.push({ kind: 'think', text: cut(thought) });
+  for (const call of Array.isArray(step.tool_calls) ? step.tool_calls : []) {
+   const name = call?.function?.name;
+   if (typeof name !== 'string' || !name) continue;
+   const read = parsed(call), args = read.args;
+   const deed = AgentLine.deed(name, args, cwd, null);
+   if (!deed) continue;
+   const id = typeof call.id === 'string' ? call.id : '';
+   const answered = !!id && results.has(id), output = answered ? results.get(id) : '';
+   const diff = name === 'edit_file' ? editRows(args) : null;
+   out.push({
+    kind: 'tool', name, id, verb: deed.verb, what: deed.what,
+    status: answered ? (failed(output) ? 'error' : 'ok') : 'pending',
+    args: argText(name, args, read.raw),
+    result: answered ? (name === AgentTools.shell ? headTail(output) : cut(output)) : '',
+    diff: diff?.rows || [], diffMore: diff?.more || 0,
+   });
+  }
+ }
+ return out.slice(0, MOST.steps);
+}
+
+function el(tag, cls, text) {
+ const node = document.createElement(tag);
+ if (cls) node.className = cls;
+ if (text !== undefined) node.textContent = text;
+ return node;
+}
+
+function block(cls, label, text) {
+ const box = el('div', `work-log-block ${cls}`);
+ if (label) box.append(el('div', 'work-log-label', label));
+ box.append(el('pre', 'work-log-text', text));
+ return box;
+}
+
+function diffBlock(diff, omitted) {
+ const box = el('div', 'work-log-block work-log-diff');
+ const add = (kind, text) => {
+  const line = el('div', `work-log-diff-row is-${kind}`);
+  line.append(el('span', 'work-log-sign', kind === 'add' ? '+' : kind === 'del' ? '−' : ' '), el('span', 'work-log-code', text));
+  box.append(line);
+ };
+ for (const row of diff) {
+  if (row.kind === 'same') add('same', row.text);
+  else if (row.kind === 'swap') { add('del', row.was); add('add', row.now); }
+  else if (row.kind === 'del') add('del', row.was);
+  else add('add', row.now);
+ }
+ if (omitted > 0) box.append(el('div', 'work-log-label', I18n.t('work.moreLines', { n: omitted })));
+ return box;
+}
+
+function expandable(row, label, detail) {
+ const wrap = el('div', `work-log-row ${row}`);
+ const has = detail.children.length > 0;
+ if (!has) {
+  const line = el('div', 'work-log-step');
+  for (const part of label) line.append(part);
+  wrap.append(line);
+  return wrap;
+ }
+ const button = el('button', 'work-log-step');
+ button.type = 'button';
+ button.setAttribute('aria-expanded', 'false');
+ for (const part of label) button.append(part);
+ detail.hidden = true;
+ button.addEventListener('click', () => {
+  const open = button.getAttribute('aria-expanded') !== 'true';
+  button.setAttribute('aria-expanded', String(open));
+  detail.hidden = !open;
+ });
+ wrap.append(button, detail);
+ return wrap;
+}
+
+function toolRow(row) {
+ const detail = el('div', 'work-log-detail');
+ if (row.args) detail.append(block('is-args', I18n.t('work.args'), row.args));
+ if (row.diff?.length) detail.append(diffBlock(row.diff, row.diffMore || 0));
+ if (row.result) detail.append(block(`is-result is-${row.status}`, row.status === 'error' ? I18n.t('work.result.error') : I18n.t('work.result.ok'), row.result));
+ const label = [el('span', 'work-log-verb', row.verb)];
+ if (row.what) label.push(el('span', 'work-log-what', ` ${row.what}`));
+ if (row.status === 'error') label.push(el('span', 'work-log-flag', I18n.t('work.result.error')));
+ return expandable('is-tool', label, detail);
+}
+
+function thinkRow(row) {
+ const detail = el('div', 'work-log-detail');
+ detail.append(block('is-thought', '', row.text));
+ return expandable('is-think', [el('span', 'work-log-verb', I18n.t('work.thinking'))], detail);
+}
+
+// The work-log element for a reply's turn, or null when the turn left no readable steps.
+function build(list) {
+ const data = Array.isArray(list) ? list.filter(row => row && (row.kind === 'think' || row.kind === 'tool')) : [];
+ if (!data.length || typeof document === 'undefined') return null;
+ const root = el('div', 'work-log');
+ root.append(el('div', 'work-log-head', I18n.t('work.steps', { n: data.length })));
+ const body = el('div', 'work-log-list');
+ for (const row of data) body.append(row.kind === 'think' ? thinkRow(row) : toolRow(row));
+ root.append(body);
+ return root;
+}
+
+window.WorkLog = { collect, rows, build, cut, MOST };
+})();

@@ -249,5 +249,5 @@ function glance(host, { path, was, now }) {
  return el;
 }
 
-window.AgentLine = { deed, show, glance, thought };
+window.AgentLine = { deed, show, glance, thought, rows, diff };
 })();

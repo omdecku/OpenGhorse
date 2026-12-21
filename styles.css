@@ -3368,6 +3368,174 @@ ghost-thinking {
   margin-top: var(--md-gap);
 }
 
+/* The steps behind a reply, inside the "Work process" fold (work-log.js): each thought or tool call a quiet line that
+   opens to its arguments, changed lines or output, all as text. */
+.work-log {
+  margin: 6px 0 12px;
+  color: rgba(var(--fg-rgb), 0.55);
+  font-size: var(--small-font-size);
+  line-height: 1.5;
+}
+
+.work-log-head {
+  margin-bottom: 4px;
+  color: rgba(var(--fg-rgb), 0.38);
+  font-size: 0.92em;
+  font-weight: 550;
+}
+
+.work-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.work-log-row {
+  min-width: 0;
+}
+
+.work-log-step {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  width: 100%;
+  padding: 3px 4px;
+  border: 0;
+  border-radius: 6px;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.work-log-step {
+  cursor: pointer;
+  transition: color 0.2s ease, background-color 0.2s ease;
+}
+
+button.work-log-step::before {
+  content: "";
+  flex: none;
+  align-self: center;
+  width: 0;
+  height: 0;
+  margin-right: 6px;
+  border-left: 4px solid currentColor;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+  opacity: 0.55;
+  transition: transform 0.2s ease;
+}
+
+button.work-log-step[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+div.work-log-step {
+  padding-left: 14px;
+}
+
+button.work-log-step:hover {
+  background: rgba(var(--fg-rgb), 0.05);
+  color: rgba(var(--fg-rgb), 0.78);
+}
+
+button.work-log-step:focus-visible {
+  box-shadow: 0 0 0 2px rgba(var(--fg-rgb), 0.32);
+  color: rgba(var(--fg-rgb), 0.78);
+}
+
+.work-log-verb {
+  flex: none;
+  color: rgba(var(--fg-rgb), 0.5);
+}
+
+.work-log-what {
+  min-width: 0;
+  color: rgba(var(--fg-rgb), 0.72);
+  overflow-wrap: anywhere;
+}
+
+.work-log-row.is-tool:has(.work-log-flag) .work-log-what {
+  color: rgba(var(--fg-rgb), 0.82);
+}
+
+.work-log-flag {
+  flex: none;
+  margin-left: 8px;
+  color: rgb(var(--danger-rgb));
+  font-size: 0.92em;
+}
+
+.work-log-detail {
+  margin: 2px 0 8px 15px;
+  padding-left: 12px;
+  border-left: 1px solid rgba(var(--fg-rgb), 0.1);
+}
+
+.work-log-block + .work-log-block {
+  margin-top: 6px;
+}
+
+.work-log-label {
+  margin-bottom: 2px;
+  color: rgba(var(--fg-rgb), 0.38);
+  font-size: 0.9em;
+}
+
+.work-log-text {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  color: rgba(var(--fg-rgb), 0.68);
+  font-family: var(--mono-font);
+  font-size: 0.92em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.work-log-block.is-error .work-log-label {
+  color: rgb(var(--danger-rgb));
+}
+
+.work-log-diff {
+  max-height: 260px;
+  overflow: auto;
+  font-family: var(--mono-font);
+  font-size: 0.92em;
+  line-height: 1.5;
+}
+
+.work-log-diff-row {
+  display: flex;
+  gap: 6px;
+  color: rgba(var(--fg-rgb), 0.62);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.work-log-sign {
+  flex: none;
+  width: 1ch;
+  text-align: center;
+  opacity: 0.7;
+}
+
+.work-log-diff-row.is-add {
+  color: rgb(var(--success-rgb));
+}
+
+.work-log-diff-row.is-del {
+  color: rgb(var(--danger-rgb));
+}
+
+.work-log-diff-row.is-same {
+  color: rgba(var(--fg-rgb), 0.5);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .work-fold {
     animation: none;
@@ -3381,6 +3549,11 @@ ghost-thinking {
   .work-fold:hover svg,
   .work-fold[aria-expanded="true"]:hover svg {
     transform: none;
+  }
+
+  button.work-log-step,
+  button.work-log-step::before {
+    transition: none;
   }
 }
 

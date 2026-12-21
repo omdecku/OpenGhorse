@@ -1,0 +1,185 @@
+'use strict';
+// The steps behind a finished reply (work-log.js): collected from the turn's saved steps, labelled with the same deed
+// words as the live line (agent-line.js), paired with their results, clamped, escaped, never reading native blocks.
+// Real i18n.js, agent-line.js and work-log.js in a sandbox, plus the chat.js wiring.
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), assert = require('node:assert/strict');
+const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+let count = 0;
+const check = (name, ok, detail = '') => { assert.ok(ok, `${name}${detail ? ` — ${detail}` : ''}`); count++; console.log(`ok  ${name}`); };
+
+// A small DOM good enough for the work log's own building: elements hold text only, never markup.
+function makeDocument() {
+ const make = tag => {
+  const classes = new Set(), attrs = new Map(), listeners = new Map(), children = [];
+  const node = {
+   tagName: tag.toUpperCase(),
+   get className() { return [...classes].join(' '); },
+   set className(value) { classes.clear(); String(value).split(/\s+/).filter(Boolean).forEach(c => classes.add(c)); },
+   classList: { add: (...c) => c.forEach(x => classes.add(x)), remove: (...c) => c.forEach(x => classes.delete(x)), contains: c => classes.has(c), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)) },
+   children,
+   parentNode: null,
+   hidden: false,
+   type: '',
+   dataset: {},
+   style: {},
+   _text: '',
+   get textContent() { return node._text; },
+   set textContent(value) { node._text = String(value ?? ''); children.length = 0; },
+   setAttribute(k, v) { attrs.set(k, String(v)); },
+   getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+   hasAttribute(k) { return attrs.has(k); },
+   append(...kids) { for (const kid of kids) { if (kid.parentNode) { const i = kid.parentNode.children.indexOf(kid); if (i >= 0) kid.parentNode.children.splice(i, 1); } kid.parentNode = node; children.push(kid); } },
+   insertBefore(child, ref) { if (child.parentNode) { const i = child.parentNode.children.indexOf(child); if (i >= 0) child.parentNode.children.splice(i, 1); } child.parentNode = node; const i = children.indexOf(ref); if (i < 0) children.push(child); else children.splice(i, 0, child); },
+   remove() { if (node.parentNode) { const i = node.parentNode.children.indexOf(node); if (i >= 0) node.parentNode.children.splice(i, 1); node.parentNode = null; } },
+   addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); },
+   click() { for (const fn of listeners.get('click') || []) fn({ target: node }); },
+   querySelectorAll: () => [],
+  };
+  return node;
+ };
+ const all = root => {
+  const out = [];
+  const walk = node => { out.push(node); for (const kid of node.children) walk(kid); };
+  walk(root);
+  return out;
+ };
+ return {
+  createElement: make,
+  querySelectorAll: () => [],
+  documentElement: {},
+  _all: all,
+ };
+}
+
+const doc = makeDocument();
+const box = { console, document: doc };
+box.window = box;
+box.window.window = box;
+box.window.localStorage = { length: 0, getItem: () => null, setItem() {} };
+box.window.navigator = { languages: [] };
+box.window.openghost = { platform: 'linux' };
+box.AgentTools = { shell: 'run_bash', describe: () => ({ quote: '' }) };
+vm.createContext(box);
+for (const file of ['i18n.js', 'agent-line.js', 'work-log.js']) vm.runInContext(read(file), box, { filename: file });
+const { WorkLog, AgentLine } = box;
+const { t } = box.I18n;
+
+const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: typeof args === 'string' ? args : JSON.stringify(args) } });
+const assistant = (reasoning, calls = [], extra = {}) => ({ role: 'assistant', content: '', ...(reasoning ? { reasoning_content: reasoning } : {}), tool_calls: calls, ...extra });
+const result = (id, content) => ({ role: 'tool', tool_call_id: id, content });
+
+const messages = [
+ { role: 'user', text: 'Поправь тест', turn: 't1' },
+ { role: 'assistant', turn: 't1', steps: [
+  assistant('First I read the file.', [call('c1', 'read_file', { path: 'src/app.js' })], { native: 'NATIVE-SECRET-1' }),
+  result('c1', 'const app = 1;'),
+ ] },
+ { role: 'assistant', turn: 't1', steps: [
+  assistant('', [
+   call('c2', 'edit_file', { path: 'src/app.js', old_string: 'a\nb', new_string: 'a\nc' }),
+   call('c3', 'run_bash', { command: 'npm test' }),
+  ], { native: [{ type: 'thinking', thinking: 'NATIVE-SECRET-2' }] }),
+  result('c2', 'Edited src/app.js, 1 place changed'),
+  result('c3', 'Exit code 0\nall good'),
+ ] },
+ { role: 'assistant', turn: 't2', steps: [assistant('', [call('x1', 'read_file', { path: 'other.js' })]), result('x1', 'other')] },
+];
+
+// Gather: every assistant part of the turn, in order; other turns and non-step roles left out.
+const steps = WorkLog.collect(messages, 't1');
+check('Steps are gathered from every assistant part of the turn in order', steps.length === 5 && steps[0].role === 'assistant' && steps.at(-1).role === 'tool' && steps.at(-1).tool_call_id === 'c3', JSON.stringify(steps.map(s => s.role)));
+check('Steps of another turn are not taken', !JSON.stringify(steps).includes('other.js'));
+check('No turn or no steps gives nothing', WorkLog.collect(messages, null).length === 0 && WorkLog.collect(messages, 'missing').length === 0 && WorkLog.collect(null, 't1').length === 0);
+
+// Rows: reasoning where readable, calls labelled with the live line's own words and paired with their results.
+const rows = WorkLog.rows(steps, '/work/project');
+check('Readable reasoning becomes a thought row first', rows[0].kind === 'think' && rows[0].text === 'First I read the file.', JSON.stringify(rows[0]));
+check('A read is labelled as on the live line', rows[1].kind === 'tool' && rows[1].verb === t('deed.read') && rows[1].what === 'app.js' && rows[1].status === 'ok', JSON.stringify(rows[1]));
+check('A read shows its path and output', rows[1].args === 'path: src/app.js' && rows[1].result === 'const app = 1;');
+check('An edit is labelled as on the live line', rows[2].verb === t('deed.edit') && rows[2].what === 'app.js' && rows[2].status === 'ok');
+const swap = rows[2].diff.find(r => r.kind === 'swap');
+check('An edit keeps its changed lines from AgentLine.rows', !!swap && swap.was === 'b' && swap.now === 'c', JSON.stringify(rows[2].diff));
+check('An edit leaves its old/new strings out of the plain arguments', !rows[2].args.includes('old_string') && rows[2].args.includes('path: src/app.js'), rows[2].args);
+check('A shell command is labelled with the command', rows[3].verb === t('deed.run') && rows[3].what === 'npm test' && rows[3].status === 'ok');
+check('A shell result keeps its exit code', rows[3].result === 'Exit code 0\nall good', JSON.stringify(rows[3].result));
+check('Native blocks never reach the rows', !JSON.stringify(rows).includes('NATIVE-SECRET'));
+
+const noReasoning = WorkLog.rows([assistant('', [], { native: [{ type: 'thinking', thinking: 'ENCRYPTED-ONLY' }] })], '');
+check('A step with only native reasoning gives no thought row', noReasoning.length === 0 && !JSON.stringify(noReasoning).includes('ENCRYPTED-ONLY'));
+check('Reasoning is localised and cut when long', WorkLog.rows([assistant('x'.repeat(2500))])[0].text === `${'x'.repeat(2000)}\n${t('work.more', { n: 500 })}`);
+
+// Status from the paired result.
+const statuses = WorkLog.rows([
+ assistant('', [call('e1', 'run_bash', { command: 'false' }), call('e2', 'read_file', { path: 'gone.txt' }), call('p1', 'read_file', { path: 'wait.txt' })]),
+ result('e1', 'Exit code 2\nboom'),
+ result('e2', 'Error: no such file'),
+], '');
+check('A failed exit code marks its step failed', statuses[0].status === 'error' && statuses[0].result.includes('Exit code 2'));
+check('An error result marks its step failed', statuses[1].status === 'error');
+check('A call without a result stays pending with no output', statuses[2].status === 'pending' && statuses[2].result === '');
+
+// Malformed arguments, unknown tools and missing calls do not break the log.
+const messy = WorkLog.rows([
+ assistant('', [call('m1', 'run_bash', '{"command": broken'), call('m2', 'read_file', ''), call('m3', 'record', { text: 'note' }), call('m4', 'plan', { steps: [] }), { id: 'm5', function: {} }, null]),
+], '');
+check('Broken arguments are tolerated and shown as written', messy.length === 2 && messy[0].verb === t('deed.run') && messy[0].args.includes('broken'), JSON.stringify(messy));
+check('Empty arguments fall back to an empty call', messy[1].verb === t('deed.read') && messy[1].what === '' && messy[1].args === '');
+check('Tools without a deed line do not become rows', !JSON.stringify(messy).includes('record') && !JSON.stringify(messy).includes('plan'));
+check('Not a list of steps gives no rows', WorkLog.rows(null, '').length === 0 && WorkLog.rows([null, 'x', { role: 'user', content: 'hi' }], '').length === 0);
+
+// Clamping: long text keeps its start and says what was left; command output keeps both ends.
+const long = 'y'.repeat(3000);
+const big = WorkLog.rows([assistant('', [call('b1', 'read_file', { path: 'big.txt' })]), result('b1', long)], '');
+check('Long tool output is cut with the localised count', big[0].result === `${'y'.repeat(2000)}\n${t('work.more', { n: 1000 })}`);
+const longArgs = WorkLog.rows([assistant('', [call('b2', 'write_file', { path: 'big.txt', content: long })])], '');
+check('Long arguments are cut too', longArgs[0].args.startsWith('path: big.txt') && longArgs[0].args.includes('more characters') && longArgs[0].args.length < 2200);
+const shellOut = 'HEAD-MARK' + 'z'.repeat(5000) + 'TAIL-MARK';
+const shell = WorkLog.rows([assistant('', [call('b3', 'run_bash', { command: 'cat big' })]), result('b3', shellOut)], '');
+check('Long command output keeps its head and tail and says how much was left', shell[0].result.startsWith('HEAD-MARK') && shell[0].result.endsWith('TAIL-MARK') && shell[0].result.includes('more characters') && shell[0].result.length < 2200, shell[0].result.length);
+const manyCalls = Array.from({ length: 250 }, (_, k) => call(`k${k}`, 'read_file', { path: `f${k}.js` }));
+const capped = WorkLog.rows([assistant('', manyCalls)], '');
+check('At most 200 rows are built for one turn', capped.length === 200);
+const manySteps = Array.from({ length: 250 }, (_, k) => assistant('', [call(`s${k}`, 'read_file', { path: `g${k}.js` })]));
+check('At most 200 steps are gathered for one turn', WorkLog.collect([{ role: 'assistant', turn: 't9', steps: manySteps }], 't9').length === 200);
+const bigDiff = WorkLog.rows([assistant('', [call('d1', 'edit_file', { path: 'a.txt', old_string: Array.from({ length: 90 }, (_, k) => `old ${k}`).join('\n'), new_string: Array.from({ length: 90 }, (_, k) => `new ${k}`).join('\n') })])], '');
+check('A large edit diff is capped and says how many lines are hidden', bigDiff[0].diff.length <= 80 && bigDiff[0].diffMore > 0, JSON.stringify([bigDiff[0].diff.length, bigDiff[0].diffMore]));
+
+// Reload determinism: the same saved turn gives the same rows every time.
+check('Reading the same saved turn again gives the same log', JSON.stringify(WorkLog.rows(WorkLog.collect(messages, 't1'), '/work/project')) === JSON.stringify(rows));
+
+// DOM: built as text only, collapsed details toggled by their own button with aria-expanded.
+const dangerous = 'Result <img src=x onerror="alert(1)"> & <b>bold</b>';
+const domRows = WorkLog.rows([
+ assistant('Think <script>alert(1)</script>', [call('v1', 'read_file', { path: 'x.txt' })]),
+ result('v1', dangerous),
+], '');
+const root = WorkLog.build(domRows);
+check('An empty list builds nothing', WorkLog.build([]) === null && WorkLog.build(null) === null);
+check('A non-empty list builds the work log with its heading', !!root && root.className === 'work-log' && doc._all(root).some(n => n.className === 'work-log-head' && n.textContent === t('work.steps', { n: 2 })));
+const stepsFound = doc._all(root).filter(n => n.className === 'work-log-step');
+check('Each row has a step line, a thought and a tool', stepsFound.length === 2 && stepsFound.every(n => n.tagName === 'BUTTON' && n.type === 'button' && n.getAttribute('aria-expanded') === 'false'), JSON.stringify(stepsFound.map(n => [n.tagName, n.getAttribute('aria-expanded')])));
+const details = doc._all(root).filter(n => n.className === 'work-log-detail');
+check('Details start hidden', details.length === 2 && details.every(n => n.hidden === true));
+stepsFound[1].click();
+check('Pressing a step opens its details and says so', stepsFound[1].getAttribute('aria-expanded') === 'true' && details[1].hidden === false && details[0].hidden === true);
+stepsFound[1].click();
+check('Pressing it again closes them', stepsFound[1].getAttribute('aria-expanded') === 'false' && details[1].hidden === true);
+const texts = doc._all(root).map(n => n.textContent).filter(Boolean).join('\n');
+check('Untrusted text is put on the page as text, not markup', texts.includes(dangerous) && texts.includes('Think <script>alert(1)</script>'));
+check('The page source of the log never writes HTML', !read('work-log.js').includes('innerHTML') && !read('work-log.js').includes('outerHTML'));
+check('The diff rows render addition and removal lines as text', !!WorkLog.build(WorkLog.rows([assistant('', [call('v2', 'edit_file', { path: 'a.js', old_string: 'was', new_string: 'now' })])], '')) && doc._all(WorkLog.build(WorkLog.rows([assistant('', [call('v2', 'edit_file', { path: 'a.js', old_string: 'was', new_string: 'now' })])], ''))).some(n => n.className === 'work-log-diff-row is-add'));
+
+// Wiring: the renderer, index and styles carry the log inside the existing fold.
+const chat = read('chat.js'), html = read('index.html'), css = read('styles.css'), line = read('agent-line.js');
+check('index.html loads work-log.js after agent-line.js and before chat.js', html.includes('<script src="agent-line.js"></script>\n  <script src="work-log.js"></script>') || (html.indexOf('agent-line.js') < html.indexOf('work-log.js') && html.indexOf('work-log.js') < html.indexOf('src="chat.js"')));
+check('The fold gathers steps and builds the log', chat.includes('const steps = window.WorkLog?.collect(conv.messages, turn.id) || [];') && chat.includes('window.WorkLog.rows(window.WorkLog.collect(conv.messages, entry.turn), this.cwd(conv))') && chat.includes('const log = window.WorkLog?.build(steps) || null;'));
+check('The log is part of what the fold hides and is placed before the answer', chat.includes('const hidden = [...items, ...(inner ? [inner] : []), ...(log ? [log] : [])];') && chat.includes('finalEl.insertBefore(log, inner ? inner.nextSibling : finalEl.firstChild);'));
+check('The saved fold brings the log back on reload', /restoreFolds\(conv\)[\s\S]*applyWorkFold\(conv, finalEl, work\)/.test(chat));
+check('The live line exports the same rows and diff for edits', line.includes('window.AgentLine = { deed, show, glance, thought, rows, diff };'));
+check('The log is styled inside the existing quiet fold', css.includes('.work-log-step') && css.includes('.work-log-diff-row.is-add') && css.includes('prefers-reduced-motion'));
+for (const file of ['i18n.js', 'i18n-fr.js', 'i18n-it.js', 'i18n-pt.js', 'i18n-ru.js', 'i18n-uk.js', 'i18n-zh.js']) {
+ const src = read(file);
+ check(`${file} carries the work log words`, ['work.steps', 'work.thinking', 'work.args', 'work.result.ok', 'work.result.error', 'work.more', 'work.moreLines'].every(key => src.includes(`'${key}':`)));
+}
+
+console.log(`\n${count} checks passed`);
