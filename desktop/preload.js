@@ -290,7 +290,7 @@ contextBridge.exposeInMainWorld('openghost', {
   has: (folder, chat) => ipcRenderer.invoke('checkpoints:has', folder, chat),
   capture: (folder, chat, at) => ipcRenderer.invoke('checkpoints:capture', folder, chat, at),
   preview: (folder, chat, at) => ipcRenderer.invoke('checkpoints:preview', folder, chat, at),
-  restore: (folder, chat, at) => ipcRenderer.invoke('checkpoints:restore', folder, chat, at),
+  restore: (folder, chat, at, token) => ipcRenderer.invoke('checkpoints:restore', folder, chat, at, token),
   drop: (folder, chat) => ipcRenderer.invoke('checkpoints:drop', folder, chat),
  },
  // What the app looks at itself before a step of the agent's plan is closed.

@@ -94,7 +94,7 @@ async function main() {
 
  // The restore puts the folder, the index and the untracked files back, keeps HEAD where it was, and keeps the folder
  // it replaced under a safety ref.
- const back = await Checkpoints.restore(dir, 'chat1', '1000');
+ const back = await Checkpoints.restore(dir, 'chat1', '1000', touched.token);
  assert.equal(back.ok, true);
  assert.equal(back.count, 4);
  assert.equal(read(dir, 'a.txt'), 'one, changed by the user');
@@ -108,7 +108,8 @@ async function main() {
  assert.equal(refs(dir).length, 2);
 
  // A folder that already stands as the checkpoint has nothing to restore.
- assert.deepEqual(await Checkpoints.restore(dir, 'chat1', '1000'), { ok: true, count: 0, safety: '' });
+ const doneView = await Checkpoints.preview(dir, 'chat1', '1000');
+ assert.deepEqual(await Checkpoints.restore(dir, 'chat1', '1000', doneView.token), { ok: true, count: 0, safety: '' });
 
  // A message that left no checkpoint says so instead of guessing.
  assert.deepEqual(await Checkpoints.preview(dir, 'chat1', '2000'), { ok: false, reason: 'missing' });
@@ -120,24 +121,27 @@ async function main() {
  git(dir, 'commit', '-qm', 'ignore dist');
  assert.equal((await Checkpoints.capture(dir, 'chat1', '3000')).ok, true);
  write(dir, 'dist/out.js', 'built');
- assert.deepEqual((await Checkpoints.preview(dir, 'chat1', '3000')).count, 0);
- assert.equal((await Checkpoints.restore(dir, 'chat1', '3000')).ok, true);
+ const ignoredView = await Checkpoints.preview(dir, 'chat1', '3000');
+ assert.equal(ignoredView.count, 0);
+ assert.equal((await Checkpoints.restore(dir, 'chat1', '3000', ignoredView.token)).ok, true);
  assert.equal(read(dir, 'dist/out.js'), 'built');
 
  // A restored older .gitignore must not let a later cleanup delete a file the preview left out as ignored.
  assert.equal((await Checkpoints.capture(dir, 'chat1', '3500')).ok, true);
  write(dir, '.gitignore', 'dist/\nprivate.txt\n');
  write(dir, 'private.txt', 'local only');
- assert.equal((await Checkpoints.preview(dir, 'chat1', '3500')).files.includes('private.txt'), false);
- assert.equal((await Checkpoints.restore(dir, 'chat1', '3500')).ok, true);
+ const privateView = await Checkpoints.preview(dir, 'chat1', '3500');
+ assert.equal(privateView.files.includes('private.txt'), false);
+ assert.equal((await Checkpoints.restore(dir, 'chat1', '3500', privateView.token)).ok, true);
  assert.equal(read(dir, 'private.txt'), 'local only');
  assert.equal(read(dir, '.gitignore').replace(/\r\n/g, '\n'), 'dist/\n');
 
  // A renamed file comes back by its old name, and the new name goes.
  assert.equal((await Checkpoints.capture(dir, 'chat1', '4000')).ok, true);
  git(dir, 'mv', 'a.txt', 'b.txt');
- assert.deepEqual([...(await Checkpoints.preview(dir, 'chat1', '4000')).files].sort(), ['a.txt', 'b.txt']);
- assert.equal((await Checkpoints.restore(dir, 'chat1', '4000')).ok, true);
+ const renamedView = await Checkpoints.preview(dir, 'chat1', '4000');
+ assert.deepEqual([...renamedView.files].sort(), ['a.txt', 'b.txt']);
+ assert.equal((await Checkpoints.restore(dir, 'chat1', '4000', renamedView.token)).ok, true);
  assert.equal(read(dir, 'a.txt'), 'one, changed by the user');
  assert.equal(gone(dir, 'b.txt'), true);
 
@@ -148,7 +152,8 @@ async function main() {
  assert.equal(never.ok, true);
  write(fresh, 'first.txt', 'changed');
  write(fresh, 'second.txt', 'made later');
- assert.equal((await Checkpoints.restore(fresh, 'chat1', '1')).ok, true);
+ const freshView = await Checkpoints.preview(fresh, 'chat1', '1');
+ assert.equal((await Checkpoints.restore(fresh, 'chat1', '1', freshView.token)).ok, true);
  assert.equal(read(fresh, 'first.txt'), 'first');
  assert.equal(gone(fresh, 'second.txt'), true);
  assert.equal(status(fresh), '?? first.txt');
@@ -164,7 +169,8 @@ async function main() {
  assert.equal((await Checkpoints.capture(partly, 'chat1', '5')).ok, true);
  write(partly, 'a.txt', 'written by the agent');
  write(partly, 'b.txt', 'made by the agent');
- assert.equal((await Checkpoints.restore(partly, 'chat1', '5')).ok, true);
+ const partlyView = await Checkpoints.preview(partly, 'chat1', '5');
+ assert.equal((await Checkpoints.restore(partly, 'chat1', '5', partlyView.token)).ok, true);
  assert.equal(read(partly, 'a.txt'), 'then edited further');
  assert.equal(gone(partly, 'b.txt'), true);
  assert.equal(status(partly), 'MM a.txt');
@@ -182,22 +188,91 @@ async function main() {
  assert.equal(stagedView.ok, true);
  assert.equal(stagedView.count, 1);
  assert.deepEqual(stagedView.files, ['.git/index']);
- assert.equal((await Checkpoints.restore(staged, 'chat1', '7')).count, 1);
+ assert.equal((await Checkpoints.restore(staged, 'chat1', '7', stagedView.token)).count, 1);
  assert.equal(read(staged, 's.txt'), 'two!');
  assert.equal(status(staged), 'M s.txt');
  git(staged, 'add', 's.txt');
  assert.equal((await Checkpoints.capture(staged, 'chat1', '8')).ok, true);
  git(staged, 'reset', '-q', 's.txt');
  assert.equal(status(staged), 'M s.txt');
- assert.equal((await Checkpoints.restore(staged, 'chat1', '8')).count, 1);
+ const resetView = await Checkpoints.preview(staged, 'chat1', '8');
+ assert.equal((await Checkpoints.restore(staged, 'chat1', '8', resetView.token)).count, 1);
  assert.equal(status(staged), 'M  s.txt');
 
  // A folder another git command is writing to is left alone until it is done.
  fs.writeFileSync(path.join(partly, '.git', 'index.lock'), '');
  write(partly, 'a.txt', 'written again');
- assert.deepEqual(await Checkpoints.restore(partly, 'chat1', '5'), { ok: false, reason: 'busy' });
+ const busyView = await Checkpoints.preview(partly, 'chat1', '5');
+ assert.deepEqual(await Checkpoints.restore(partly, 'chat1', '5', busyView.token), { ok: false, reason: 'busy' });
  fs.unlinkSync(path.join(partly, '.git', 'index.lock'));
- assert.equal((await Checkpoints.restore(partly, 'chat1', '5')).ok, true);
+ const afterBusy = await Checkpoints.preview(partly, 'chat1', '5');
+ assert.equal((await Checkpoints.restore(partly, 'chat1', '5', afterBusy.token)).ok, true);
+
+ // A file made after the preview is not swept up: the plan is refused, and a new preview asks again.
+ const late = repo({ 'a.txt': 'one' });
+ git(late, 'add', '-A');
+ git(late, 'commit', '-qm', 'init');
+ assert.equal((await Checkpoints.capture(late, 'chat1', '1')).ok, true);
+ write(late, 'a.txt', 'agent');
+ const lateView = await Checkpoints.preview(late, 'chat1', '1');
+ write(late, 'late.txt', 'after the look');
+ const stale = await Checkpoints.restore(late, 'chat1', '1', lateView.token);
+ assert.equal(stale.ok, false);
+ assert.equal(stale.reason, 'changed');
+ assert.equal(stale.count, 2);
+ assert.ok(stale.files.includes('late.txt') && stale.token !== lateView.token);
+ assert.equal(read(late, 'a.txt'), 'agent');
+ assert.equal(read(late, 'late.txt'), 'after the look');
+ assert.equal(refs(late).length, 1);
+ assert.equal((await Checkpoints.restore(late, 'chat1', '1')).reason, 'changed');
+ const lateBack = await Checkpoints.restore(late, 'chat1', '1', stale.token);
+ assert.equal(lateBack.ok, true);
+ assert.equal(read(late, 'a.txt'), 'one');
+ assert.equal(gone(late, 'late.txt'), true);
+ const lateSafety = lateBack.safety.split('/').pop();
+ const undoView = await Checkpoints.preview(late, 'chat1', lateSafety);
+ assert.equal((await Checkpoints.restore(late, 'chat1', lateSafety, undoView.token)).ok, true);
+ assert.equal(read(late, 'a.txt'), 'agent');
+ assert.equal(read(late, 'late.txt'), 'after the look');
+
+ // A tracked file hidden by a changed .gitignore stays tracked in snapshots and is not treated as newly added.
+ const hidden = repo({ '.gitignore': '', 'tracked.txt': 'one' });
+ git(hidden, 'add', '-A');
+ git(hidden, 'commit', '-qm', 'init');
+ write(hidden, '.gitignore', 'tracked.txt\nignored.txt\n');
+ assert.equal((await Checkpoints.capture(hidden, 'chat1', '1')).ok, true);
+ write(hidden, 'tracked.txt', 'agent edit');
+ write(hidden, 'ignored.txt', 'local only');
+ const hiddenView = await Checkpoints.preview(hidden, 'chat1', '1');
+ assert.deepEqual(hiddenView.files, ['tracked.txt']);
+ assert.equal((await Checkpoints.restore(hidden, 'chat1', '1', hiddenView.token)).ok, true);
+ assert.equal(read(hidden, 'tracked.txt'), 'one');
+ assert.equal(read(hidden, 'ignored.txt'), 'local only');
+
+ // A failed index write is reported, not hidden, and the safety ref can undo the partial restore.
+ const indexRepo = repo({ 's.txt': 'one' });
+ git(indexRepo, 'add', '-A');
+ git(indexRepo, 'commit', '-qm', 'init');
+ write(indexRepo, 's.txt', 'two');
+ assert.equal((await Checkpoints.capture(indexRepo, 'chat1', '1')).ok, true);
+ write(indexRepo, 's.txt', 'three');
+ git(indexRepo, 'add', 's.txt');
+ const indexView = await Checkpoints.preview(indexRepo, 'chat1', '1');
+ const realRename = fs.promises.rename;
+ fs.promises.rename = async () => { const error = new Error('index write refused'); error.code = 'EACCES'; throw error; };
+ let failedRestore;
+ try { failedRestore = await Checkpoints.restore(indexRepo, 'chat1', '1', indexView.token); }
+ finally { fs.promises.rename = realRename; }
+ assert.equal(failedRestore.ok, false);
+ assert.equal(failedRestore.reason, 'partial');
+ assert.ok(failedRestore.safety.startsWith('refs/openghost/checkpoints/chat1/safety-'));
+ assert.equal(read(indexRepo, 's.txt'), 'two');
+ assert.equal(fs.readdirSync(path.join(indexRepo, '.git')).filter(name => name.includes('openghost-index-')).length, 0);
+ const indexSafety = failedRestore.safety.split('/').pop();
+ const indexUndo = await Checkpoints.preview(indexRepo, 'chat1', indexSafety);
+ assert.equal((await Checkpoints.restore(indexRepo, 'chat1', indexSafety, indexUndo.token)).ok, true);
+ assert.equal(read(indexRepo, 's.txt'), 'three');
+ assert.equal(status(indexRepo), 'M  s.txt');
 
  // A deleted chat leaves no refs behind in its folder.
  const dropped = await Checkpoints.drop(dir, 'chat1');

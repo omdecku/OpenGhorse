@@ -6949,15 +6949,20 @@ class Chat {
   const folder = this.cwd(conv);
   const busy = () => !!conv.turn || !!conv.locked || window.Helpers?.working?.(conv)?.length > 0 || Desk.others(conv, folder).length > 0;
   if (this.restoreArmed?.button === button) {
+   const token = this.restoreArmed.token;
    clearTimeout(this.restoreArmed.timer);
    this.restoreArmed = null;
    this.disarmRestore(button, el);
    if (busy()) { this.restoreNote(el, I18n.t('message.restore.busy')); return; }
    button.disabled = true;
-   const res = await window.openghost.checkpoints.restore(folder, conv.id, entry.at).catch(() => null);
+   const res = await window.openghost.checkpoints.restore(folder, conv.id, entry.at, token).catch(() => null);
    button.disabled = false;
-   if (res?.ok) { this.restoreNote(el, I18n.t(res.count ? 'message.restore.done' : 'message.restore.none', { n: res.count })); return; }
-   this.restoreNote(el, this.restoreWhy(res?.reason));
+   if (res?.ok) {
+    this.restoreNote(el, I18n.t(res.count ? 'message.restore.done' : 'message.restore.none', { n: res.count }), '', res.safety || '');
+    return;
+   }
+   if (res?.reason === 'changed') { this.armRestore(el, button, conv, folder, entry, res); return; }
+   this.restoreNote(el, this.restoreWhy(res?.reason), '', res?.safety || '');
    return;
   }
   if (this.restoreArmed) {
@@ -6970,6 +6975,11 @@ class Chat {
   const res = await window.openghost.checkpoints.preview(folder, conv.id, entry.at).catch(() => null);
   button.disabled = false;
   if (!res?.ok) { this.restoreNote(el, this.restoreWhy(res?.reason)); return; }
+  this.armRestore(el, button, conv, folder, entry, res);
+ }
+
+ // Show the files a restore would touch and wait for the second click; a changed folder comes back here with a new plan.
+ armRestore(el, button, conv, folder, entry, res) {
   if (!res.count) { this.restoreNote(el, I18n.t('message.restore.none')); return; }
   if (!el.isConnected) return;
   const label = I18n.t('message.restore.confirm', { n: res.count });
@@ -6977,13 +6987,34 @@ class Chat {
   button.title = label;
   button.setAttribute('aria-label', label);
   const shown = res.files.slice(0, RESTORE.shown), more = res.count - shown.length;
-  this.restoreNote(el, I18n.t('message.restore.list', { n: res.count }), shown.join('\n') + (more > 0 ? `\n${I18n.t('message.restore.more', { n: more })}` : ''));
+  this.restoreNote(el, I18n.t(res.reason === 'changed' ? 'message.restore.changed' : 'message.restore.list', { n: res.count }), shown.join('\n') + (more > 0 ? `\n${I18n.t('message.restore.more', { n: more })}` : ''));
   const timer = setTimeout(() => {
    if (this.restoreArmed?.button !== button) return;
    this.restoreArmed = null;
    this.disarmRestore(button, el);
   }, RESTORE.confirm);
-  this.restoreArmed = { button, el, timer };
+  this.restoreArmed = { button, el, timer, token: res.token };
+ }
+
+ async undoRestore(button, el, safety) {
+  const conv = el?.closest('.thread-list')?.__conversation;
+  if (!conv?.record || !this.restorable(conv)) return;
+  const folder = this.cwd(conv);
+  const busy = () => !!conv.turn || !!conv.locked || window.Helpers?.working?.(conv)?.length > 0 || Desk.others(conv, folder).length > 0;
+  if (busy()) { this.restoreNote(el, I18n.t('message.restore.busy')); return; }
+  const mark = String(safety).split('/').pop();
+  button.disabled = true;
+  const view = await window.openghost.checkpoints.preview(folder, conv.id, mark).catch(() => null);
+  if (!view?.ok) { button.disabled = false; this.restoreNote(el, this.restoreWhy(view?.reason)); return; }
+  if (!view.count) { button.disabled = false; this.restoreNote(el, I18n.t('message.restore.none')); return; }
+  const res = await window.openghost.checkpoints.restore(folder, conv.id, mark, view.token).catch(() => null);
+  button.disabled = false;
+  if (res?.ok) {
+   this.restoreNote(el, I18n.t(res.count ? 'message.restore.undone' : 'message.restore.none', { n: res.count }), '', res.safety || '');
+   return;
+  }
+  if (res?.reason === 'changed') { this.restoreNote(el, this.restoreWhy('changed')); return; }
+  this.restoreNote(el, this.restoreWhy(res?.reason), '', res?.safety || '');
  }
 
  disarmRestore(button, el) {
@@ -6993,7 +7024,7 @@ class Chat {
   el?.querySelector('.message-restore-note')?.remove();
  }
 
- restoreNote(el, text, files = '') {
+ restoreNote(el, text, files = '', safety = '') {
   el.querySelector('.message-restore-note')?.remove();
   const note = document.createElement('div');
   note.className = 'message-note message-restore-note';
@@ -7004,6 +7035,14 @@ class Chat {
    list.textContent = files;
    note.append(list);
   }
+  if (safety) {
+   const undo = document.createElement('button');
+   undo.type = 'button';
+   undo.className = 'message-restore-undo';
+   undo.textContent = I18n.t('message.restore.undo');
+   undo.addEventListener('click', () => this.undoRestore(undo, el, safety));
+   note.append(undo);
+  }
   el.append(note);
  }
 
@@ -7011,6 +7050,8 @@ class Chat {
   if (reason === 'missing') return I18n.t('message.restore.missing');
   if (reason === 'not-git' || reason === 'not-root' || reason === 'no-folder') return I18n.t('message.restore.unavailable');
   if (reason === 'busy') return I18n.t('message.restore.busy');
+  if (reason === 'changed') return I18n.t('message.restore.changed');
+  if (reason === 'partial') return I18n.t('message.restore.partial');
   return I18n.t('message.restore.failed');
  }
 

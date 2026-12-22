@@ -40,6 +40,7 @@ const run = (cwd, args, { env = {}, input = null, binary = false } = {}) => new 
 // A chat's id and a message's instant go into a ref name: only what git takes there, and never a name that walks up.
 const chatOf = value => typeof value === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(value) && value !== '.' && value !== '..' ? value : '';
 const markOf = value => { const text = String(value ?? ''); return /^\d{1,16}$/.test(text) ? text : ''; };
+const refMarkOf = value => { const text = String(value ?? ''); return /^(?:safety-)?\d{1,16}$/.test(text) ? text : ''; };
 const blobOf = body => /^index ([0-9a-f]{40,64}|none)$/m.exec(body)?.[1] || '';
 
 // The folder itself is the top of its git repo. A checkpoint of a project folder inside a larger repo would also take in
@@ -65,6 +66,9 @@ async function workTree(folder) {
  const index = path.join(dir, `openghost-checkpoint-${crypto.randomUUID()}.index`);
  const env = { GIT_INDEX_FILE: index };
  try {
+  // Start from the user's index so files already tracked stay tracked even if a changed .gitignore now ignores them.
+  const copied = await fs.promises.copyFile(path.join(dir, 'index'), index).then(() => true).catch(error => error.code === 'ENOENT');
+  if (!copied) return { ok: false, reason: 'git' };
   const added = await run(folder, ['add', '-A'], { env });
   if (added.code !== 0) return { ok: false, reason: 'git' };
   const tree = await run(folder, ['write-tree'], { env });
@@ -136,22 +140,25 @@ async function changes(folder, commit) {
  if (!dir) return { ok: false, reason: 'not-git' };
  const body = await run(folder, ['log', '-1', '--format=%B', commit]);
  const saved = body.code === 0 ? blobOf(body.out) : '';
- let index = false;
- if (saved) {
-  let current = 'none';
-  const raw = await fs.promises.readFile(path.join(dir, 'index')).catch(() => null);
-  if (raw && raw.length) {
-   const blob = await run(folder, ['hash-object', '--stdin'], { input: raw });
-   current = blob.code === 0 ? blob.out.trim() : '';
-  }
-  index = !!current && current !== saved;
+ let raw = null;
+ try { raw = await fs.promises.readFile(path.join(dir, 'index')); }
+ catch (error) { if (error.code !== 'ENOENT') return { ok: false, reason: 'git' }; }
+ let current = 'none';
+ if (raw && raw.length) {
+  const blob = await run(folder, ['hash-object', '--stdin'], { input: raw });
+  if (blob.code !== 0) return { ok: false, reason: 'git' };
+  current = blob.out.trim();
  }
- return { ok: true, files, added, index };
+ const index = !!saved && current !== saved;
+ const state = crypto.createHash('sha256').update(JSON.stringify({ commit, tree: tree.tree, files, added, index: current })).digest('hex');
+ return { ok: true, files, added, index, state, saved };
 }
+
+const shownFiles = touched => touched.files.length || !touched.index ? touched.files : ['.git/index'];
 
 // What a restore would touch: the files that changed or went since the checkpoint, and the files made after it.
 async function preview(folder, chatId, at) {
- const chat = chatOf(chatId), mark = markOf(at);
+ const chat = chatOf(chatId), mark = refMarkOf(at);
  if (!chat || !mark) return { ok: false, reason: 'bad-key' };
  const found = await top(folder);
  if (!found.root) return { ok: false, reason: found.reason };
@@ -159,8 +166,8 @@ async function preview(folder, chatId, at) {
  if (!commit.ok) return commit;
  const touched = await changes(folder, commit.sha);
  if (!touched.ok) return touched;
- const files = touched.files.length || !touched.index ? touched.files : ['.git/index'];
- return { ok: true, count: files.length, files: files.slice(0, SHOWN) };
+ const files = shownFiles(touched);
+ return { ok: true, count: files.length, files: files.slice(0, SHOWN), token: touched.state };
 }
 
 const inRoot = (root, target) => {
@@ -171,12 +178,16 @@ const inRoot = (root, target) => {
 // Only files the preview listed as added since the checkpoint are removed; git clean would also take ignored files
 // once an older .gitignore is back.
 async function removeAdded(folder, root, files) {
+ const failed = [];
  for (const name of files) {
   const target = path.resolve(root, name);
   if (!inRoot(root, target)) continue;
-  const info = await fs.promises.lstat(target).catch(() => null);
+  let info = null;
+  try { info = await fs.promises.lstat(target); }
+  catch (error) { if (error.code !== 'ENOENT') failed.push(name); continue; }
   if (!info || info.isDirectory()) continue;
-  await fs.promises.unlink(target).catch(() => {});
+  try { await fs.promises.unlink(target); }
+  catch { failed.push(name); continue; }
   let dir = path.dirname(target);
   while (dir !== root && inRoot(root, dir)) {
    if (path.basename(dir) === '.git') break;
@@ -185,12 +196,13 @@ async function removeAdded(folder, root, files) {
    dir = path.dirname(dir);
   }
  }
+ return failed;
 }
 
 // The folder back as it stood at the checkpoint: its files, its staging and its untracked files, and no files made
 // since. HEAD stays where the user left it, and the folder as it stands now is kept first, so a restore can be undone.
-async function restore(folder, chatId, at) {
- const chat = chatOf(chatId), mark = markOf(at);
+async function restore(folder, chatId, at, token) {
+ const chat = chatOf(chatId), mark = refMarkOf(at);
  if (!chat || !mark) return { ok: false, reason: 'bad-key' };
  const found = await top(folder);
  if (!found.root) return { ok: false, reason: found.reason };
@@ -201,25 +213,41 @@ async function restore(folder, chatId, at) {
  if (!commit.ok) return commit;
  const touched = await changes(folder, commit.sha);
  if (!touched.ok) return touched;
- const count = touched.files.length + (touched.files.length ? 0 : touched.index ? 1 : 0);
+ if (typeof token !== 'string' || token !== touched.state) {
+  const files = shownFiles(touched);
+  return { ok: false, reason: 'changed', count: files.length, files: files.slice(0, SHOWN), token: touched.state };
+ }
+ const count = shownFiles(touched).length;
  if (!count) return { ok: true, count: 0, safety: '' };
  const safety = await snap(folder, chat, `safety-${Date.now()}`);
  if (!safety.ok) return { ok: false, reason: safety.reason || 'git' };
+ let partial = false;
  if (touched.files.length) {
-  await removeAdded(folder, found.root, touched.added);
+  if ((await removeAdded(folder, found.root, touched.added)).length) partial = true;
   const back = await run(folder, ['read-tree', '--reset', '-u', commit.sha]);
-  if (back.code !== 0) return { ok: false, reason: 'git' };
+  if (back.code !== 0) return { ok: false, reason: 'partial', safety: safety.ref };
  }
- const body = await run(folder, ['log', '-1', '--format=%B', commit.sha]);
- const saved = body.code === 0 ? blobOf(body.out) : '';
- if (saved === 'none') await fs.promises.unlink(path.join(dir, 'index')).catch(() => {});
- else if (saved) {
+ const saved = touched.saved;
+ let indexOk = true;
+ if (saved === 'none') {
+  try { await fs.promises.unlink(path.join(dir, 'index')); }
+  catch (error) { if (error.code !== 'ENOENT') indexOk = false; }
+ } else if (saved) {
   const blob = await run(folder, ['cat-file', 'blob', saved], { binary: true });
-  if (blob.code === 0 && Buffer.isBuffer(blob.out) && blob.out.length) {
+  if (blob.code !== 0 || !Buffer.isBuffer(blob.out) || !blob.out.length) indexOk = false;
+  else {
    const temp = path.join(dir, `openghost-index-${crypto.randomUUID()}`);
-   await fs.promises.writeFile(temp, blob.out).then(() => fs.promises.rename(temp, path.join(dir, 'index'))).catch(() => fs.promises.unlink(temp).catch(() => {}));
+   try {
+    await fs.promises.writeFile(temp, blob.out);
+    await fs.promises.rename(temp, path.join(dir, 'index'));
+   } catch {
+    indexOk = false;
+    await fs.promises.unlink(temp).catch(() => {});
+   }
   }
  }
+ if (!indexOk) partial = true;
+ if (partial) return { ok: false, reason: 'partial', safety: safety.ref };
  return { ok: true, count, safety: safety.ref };
 }
 

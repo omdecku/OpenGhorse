@@ -464,7 +464,7 @@ ipcMain.handle('tool:changes', (event, token) => fromApp(event) ? Tools.changes(
 ipcMain.handle('checkpoints:has', (event, folder, chat) => fromApp(event) ? Checkpoints.has(folder, chat) : false);
 ipcMain.handle('checkpoints:capture', (event, folder, chat, at) => fromApp(event) ? Checkpoints.capture(folder, chat, at) : { ok: false, reason: 'not-allowed' });
 ipcMain.handle('checkpoints:preview', (event, folder, chat, at) => fromApp(event) ? Checkpoints.preview(folder, chat, at) : { ok: false, reason: 'not-allowed' });
-ipcMain.handle('checkpoints:restore', (event, folder, chat, at) => fromApp(event) ? Checkpoints.restore(folder, chat, at) : { ok: false, reason: 'not-allowed' });
+ipcMain.handle('checkpoints:restore', (event, folder, chat, at, token) => fromApp(event) ? Checkpoints.restore(folder, chat, at, token) : { ok: false, reason: 'not-allowed' });
 ipcMain.handle('checkpoints:drop', (event, folder, chat) => fromApp(event) ? Checkpoints.drop(folder, chat) : { ok: false, reason: 'not-allowed' });
 // What the app looks at itself before a step of the agent's plan is closed (desktop/proof.js).
 ipcMain.handle('proof:facts', (event, file) => fromApp(event) ? Proof.facts(file) : { exists: false });

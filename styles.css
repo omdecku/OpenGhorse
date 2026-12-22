@@ -2841,6 +2841,17 @@ ghost-thinking {
   white-space: pre-line;
 }
 
+.message-restore-undo {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent, inherit);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 @keyframes message-tools-in {
   from {
     opacity: 0;
