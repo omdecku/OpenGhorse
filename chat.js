@@ -5711,9 +5711,17 @@ class Chat {
  async useMcp(conv, turn, view, args) {
   if (!window.MCP?.available) return 'Error: MCP extensions are only available in the desktop app.';
   const action = String(args.action || '').trim().toLowerCase();
+  // The same model scope as tools/resources/prompts: a server from a plugin outside this model's scope is neither listed
+  // nor manageable here (sign in, refresh, toggle, remove, or replaced by a connect with the same name).
+  const cfg = turn.config || this.config?.(conv) || null;
+  const targetOf = name => {
+   const target = MCP.findServer(name, cfg);
+   if (target) return { target };
+   return { error: MCP.findServer(name) ? `Error: MCP server "${name || ''}" is not available for the selected model.` : `Error: MCP server "${name || ''}" was not found.` };
+  };
   if (action === 'list') {
    await MCP.refreshList();
-   const list = MCP.servers();
+   const list = MCP.servers(cfg);
    if (!list.length) return 'No MCP extensions are configured yet.';
    return list.map(s => {
     const disabled = new Set(s.disabledTools || []);
@@ -5737,6 +5745,17 @@ class Chat {
    }
    const specs = parsed.servers.map(s => ({ ...s }));
    if (args.name && specs.length === 1) specs[0].name = String(args.name).trim() || specs[0].name;
+   const visible = new Set(MCP.servers(cfg).map(s => s.id));
+   const hidden = MCP.servers().filter(s => !visible.has(s.id));
+   const key = value => String(value || '').trim().toLowerCase();
+   const clash = specs.find(spec => hidden.some(s => s.name.toLowerCase() === key(spec.name)
+    || (spec.connectorId && s.connectorId === spec.connectorId)
+    || (spec.presetId && s.presetId === spec.presetId)
+    || (spec.pluginId && s.pluginId === spec.pluginId && s.name.toLowerCase() === key(spec.name))));
+   if (clash) {
+    const s = hidden.find(item => item.name.toLowerCase() === key(clash.name)) || hidden[0];
+    return `Error: MCP server "${s.name}" is not available for the selected model.`;
+   }
    const reply = turn.queue.length ? { choice: 'message', servers: [] } : await this.askMcp(conv, turn, view, { action: 'connect', servers: specs });
    if (reply.choice !== 'allow') {
     return reply.choice === 'message' ? TOOL_NOTES.message : `The user chose not to connect ${specs.map(s => s.name).join(', ')} right now.`;
@@ -5786,8 +5805,8 @@ class Chat {
   }
   if (action === 'login') {
    await MCP.refreshList();
-   const target = MCP.findServer(args.name);
-   if (!target) return `Error: MCP server "${args.name || ''}" was not found.`;
+   const { target, error } = targetOf(args.name);
+   if (!target) return error;
    this.say(turn, view, AgentLine.deed('mcp_manage', { action: 'login', name: target.name }, this.cwd(conv), null));
    const onStop = () => MCP.authCancel(target.id);
    turn.controller.signal.addEventListener('abort', onStop, { once: true });
@@ -5805,8 +5824,8 @@ class Chat {
   }
   if (action === 'remove') {
    await MCP.refreshList();
-   const target = MCP.findServer(args.name);
-   if (!target) return `Error: MCP server "${args.name || ''}" was not found.`;
+   const { target, error } = targetOf(args.name);
+   if (!target) return error;
    const reply = turn.queue.length ? { choice: 'message' } : await this.askMcp(conv, turn, view, { action: 'remove', target });
    if (reply.choice !== 'allow') return reply.choice === 'message' ? TOOL_NOTES.message : `The user chose to keep ${target.name}.`;
    const res = await MCP.remove(target.id);
@@ -5817,8 +5836,8 @@ class Chat {
   }
   if (action === 'enable' || action === 'disable' || action === 'refresh') {
    await MCP.refreshList();
-   const target = MCP.findServer(args.name);
-   if (!target) return `Error: MCP server "${args.name || ''}" was not found.`;
+   const { target, error } = targetOf(args.name);
+   if (!target) return error;
    if (action === 'refresh') {
     this.say(turn, view, AgentLine.deed('mcp_manage', { action: 'refresh', name: target.name }, this.cwd(conv), null));
     const res = await MCP.refresh(target.id);

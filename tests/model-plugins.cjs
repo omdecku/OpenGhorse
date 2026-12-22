@@ -62,6 +62,15 @@ const check = (name, ok, detail = '') => {
  ];
  const bodies = { ponytail: 'Ponytail skill body', 'pony-audit': 'Audit body', 'global-skill': 'Global body', 'global-cmd': 'Global cmd body' };
  const mcpCalls = { readResource: [], getPrompt: [], call: [] };
+ const mcpOps = [];
+ const mcpSnapshot = {
+  file: 'mcp.json',
+  servers: [
+   { id: 's-pony', name: 'PonySrv', pluginId: 'pony', enabled: true, status: 'connected', tools: [{ name: 'lazy_tool', description: 'Lazy', inputSchema: { type: 'object' } }], resources: [{ uri: 'pony://1', name: 'PonyDoc' }], prompts: [{ name: 'pony_prompt', description: 'Pony prompt' }] },
+   { id: 's-global', name: 'GlobalSrv', pluginId: 'global', enabled: true, status: 'connected', tools: [{ name: 'global_tool', description: 'Global', inputSchema: { type: 'object' } }], resources: [], prompts: [] },
+   { id: 's-user', name: 'UserSrv', enabled: true, status: 'connected', tools: [{ name: 'user_tool', description: 'User', inputSchema: { type: 'object' } }], resources: [], prompts: [] },
+  ],
+ };
  const sandbox = {
   console,
   setTimeout, clearTimeout,
@@ -74,10 +83,17 @@ const check = (name, ok, detail = '') => {
    },
    mcp: {
     onChange() {},
-    list: async () => ({ servers: [] }),
+    list: async () => mcpSnapshot,
     readResource: async (_callId, serverId, uri) => { mcpCalls.readResource.push([serverId, uri]); return { text: `Resource ${uri}` }; },
     getPrompt: async (_callId, serverId, name) => { mcpCalls.getPrompt.push([serverId, name]); return { text: `Prompt ${name}` }; },
     call: async (_callId, serverId, toolName) => { mcpCalls.call.push([serverId, toolName]); return 'tool-output'; },
+    add: async (spec, opts) => { mcpOps.push(['add', spec, opts]); return { ok: true, connected: true, server: { id: 's-new', name: spec.name, tools: [] } }; },
+    remove: async id => { mcpOps.push(['remove', id]); return { ok: true }; },
+    toggle: async (id, enabled) => { mcpOps.push(['toggle', id, enabled]); return { ok: true, connected: enabled, server: { id, name: id, tools: [] } }; },
+    refresh: async id => { mcpOps.push(['refresh', id]); return { ok: true, server: { id, name: id, tools: [] } }; },
+    authLogin: async id => { mcpOps.push(['login', id]); return { connected: true, server: { id, name: 'PonySrv', tools: [] } }; },
+    authCancel: async id => { mcpOps.push(['authCancel', id]); return { ok: true }; },
+    parse: async () => ({ servers: [{ name: 'NewSrv', command: 'npx x' }] }),
    },
   },
  };
@@ -137,14 +153,7 @@ const check = (name, ok, detail = '') => {
  check('Skills default config hides scoped plugin skills when the active model changes',
   !Skills.find('ponytail', '/repo') && !Skills.of('/repo').some(s => s.name === 'ponytail'));
 
- MCP._applySnapshot({
-  file: 'mcp.json',
-  servers: [
-   { id: 's-pony', name: 'PonySrv', pluginId: 'pony', enabled: true, status: 'connected', tools: [{ name: 'lazy_tool', description: 'Lazy', inputSchema: { type: 'object' } }], resources: [{ uri: 'pony://1', name: 'PonyDoc' }], prompts: [{ name: 'pony_prompt', description: 'Pony prompt' }] },
-   { id: 's-global', name: 'GlobalSrv', pluginId: 'global', enabled: true, status: 'connected', tools: [{ name: 'global_tool', description: 'Global', inputSchema: { type: 'object' } }], resources: [], prompts: [] },
-   { id: 's-user', name: 'UserSrv', enabled: true, status: 'connected', tools: [{ name: 'user_tool', description: 'User', inputSchema: { type: 'object' } }], resources: [], prompts: [] },
-  ],
- });
+ MCP._applySnapshot(mcpSnapshot);
  const fnNames = cfg => MCP.schemas(cfg).map(s => s.function.name);
  check('MCP.schemas() exposes scoped plugin tools only for the matching model',
   fnNames(flash).includes('mcp__ponysrv__lazy_tool') && !fnNames(chatgpt).includes('mcp__ponysrv__lazy_tool') &&
@@ -182,6 +191,53 @@ const check = (name, ok, detail = '') => {
   read('agent-tools.js').includes("MCP.call(id, name, args, config)") &&
   read('chat.js').includes("config: window.MCP?.isTool?.(name) ? (turn.config || this.config?.(conv) || null) : null") &&
   read('helpers.js').includes("config: window.MCP?.isTool?.(name) ? (turn.config || null) : null"));
+
+ // --- 2b. mcp_manage administrative operations stay inside the same model scope -------------------------------
+ await MCP.refreshList();
+ check('MCP.servers(config) lists only servers in the selected model scope',
+  MCP.servers(chatgpt).map(s => s.name).join(',') === 'GlobalSrv,UserSrv' && MCP.servers(flash).some(s => s.name === 'PonySrv') && MCP.servers().length === 3);
+ check('MCP.findServer(query, config) hides a server outside the model scope',
+  MCP.findServer('PonySrv', chatgpt) === null && MCP.findServer('PonySrv', flash)?.id === 's-pony' && MCP.findServer('PonySrv')?.id === 's-pony');
+ const chatBox = {
+  console, setTimeout, clearTimeout, queueMicrotask, performance: { now: () => 0 }, matchMedia: () => ({ matches: true }),
+  AbortController, TextEncoder, TextDecoder, Uint8Array, btoa, atob, crypto: require('node:crypto').webcrypto,
+  localStorage: { getItem: () => null, setItem() {} }, I18n: { t: k => k }, Skills: { blocks: () => '' }, Usage: { parts: () => null }, Providers: {},
+  document: { createElement: () => ({ setAttribute() {}, querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() {}, classList: { add() {}, remove() {}, toggle() {} }, style: {}, append() {}, replaceChildren() {} }) },
+  ResizeObserver: class { observe() {} unobserve() {} }, MessageFold: { settle() {} }, Glyphs: {}, RowGlide: class {},
+  AgentLine: { deed: (name, args) => ({ name, args }) },
+ };
+ chatBox.window = chatBox;
+ chatBox.window.MCP = MCP;
+ vm.createContext(chatBox);
+ vm.runInContext(read('chat.js'), chatBox);
+ const useMcp = chatBox.window.Chat.prototype.useMcp;
+ const asked = [];
+ const makeChat = cfg => ({
+  config: () => cfg, cwd: () => '/repo', say() {}, viewOf: () => null, dismissGhost() {}, showGhost() {},
+  askMcp: async (conv, turn, view, options) => { asked.push(options); return options.action === 'remove' ? { choice: 'deny' } : { choice: 'allow', servers: options.servers }; },
+ });
+ const turnFor = cfg => ({ config: cfg, queue: [], pills: [], tool: '', toolName: '', controller: new AbortController() });
+ const conv = { id: 'c1', record: { id: 'c1', folder: '/repo' }, folder: { path: '/repo', name: 'repo' } };
+ const view = { el: { querySelector() { return null; } } };
+ const listGpt = await useMcp.call(makeChat(chatgpt), conv, turnFor(chatgpt), view, { action: 'list' });
+ const listFlash = await useMcp.call(makeChat(flash), conv, turnFor(flash), view, { action: 'list' });
+ check('mcp_manage list shows only servers in the current model scope',
+  listGpt.includes('GlobalSrv') && listGpt.includes('UserSrv') && !listGpt.includes('PonySrv') && listFlash.includes('PonySrv'));
+ mcpOps.length = 0; asked.length = 0;
+ const denied = [];
+ for (const action of ['login', 'remove', 'enable', 'disable', 'refresh']) denied.push(await useMcp.call(makeChat(chatgpt), conv, turnFor(chatgpt), view, { action, name: 'PonySrv' }));
+ check('mcp_manage refuses an out-of-scope server for login/remove/enable/disable/refresh without asking or acting',
+  denied.every(text => text.includes('not available for the selected model')) && asked.length === 0 && mcpOps.length === 0);
+ const clash = await useMcp.call(makeChat(chatgpt), conv, turnFor(chatgpt), view, { action: 'connect', input: 'cfg', name: 'PonySrv' });
+ check('mcp_manage connect cannot replace an out-of-scope server by name',
+  clash.includes('not available for the selected model') && asked.length === 0 && !mcpOps.some(([op]) => op === 'add'));
+ const connected = await useMcp.call(makeChat(chatgpt), conv, turnFor(chatgpt), view, { action: 'connect', input: 'cfg' });
+ check('mcp_manage connect of a new global server still asks the user and works from a scoped model',
+  connected.includes('NewSrv') && asked.some(o => o.action === 'connect') && mcpOps.some(([op, spec]) => op === 'add' && spec.name === 'NewSrv'));
+ mcpOps.length = 0; asked.length = 0;
+ const logged = await useMcp.call(makeChat(flash), conv, turnFor(flash), view, { action: 'login', name: 'PonySrv' });
+ check('mcp_manage login works for a server inside the model scope', logged.includes('Signed in') && mcpOps.some(([op, id]) => op === 'login' && id === 's-pony'));
+ check('mcp_manage tool description states the model-scope limit', read('agent-tools.js').includes("Servers of a plugin outside the selected model\\'s scope are hidden and cannot be managed."));
 
  // --- 3. App-style popover picker structure, independence from PR #66, and i18n parity --------------------------------------
  const settingsMcpSrc = read('settings-mcp.js');
