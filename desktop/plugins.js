@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const crypto = require('node:crypto');
 const MCP = require('./mcp');
 
 const LIMIT = { files: 500, bytes: 45 * 1024 * 1024, file: 12 * 1024 * 1024, ruleChars: 4000, totalRulesChars: 12000, wait: 30000, models: 120 };
@@ -941,6 +942,17 @@ function hooksOf(files) {
  return decls.length ? { profile: 'claude', decls } : { profile: '', decls: [] };
 }
 
+function bundleRevision(files) {
+ const hash = crypto.createHash('sha256');
+ for (const name of [...files.keys()].sort()) {
+  hash.update(name);
+  hash.update('\0');
+  hash.update(files.get(name) || Buffer.alloc(0));
+  hash.update('\0');
+ }
+ return hash.digest('hex');
+}
+
 function inspectBundle(files, { fallbackName = 'plugin', installDir = '', source = '', from = '', starterId = '' } = {}) {
  const manifestInfo = findManifestInMap(files);
  const manifest = manifestInfo?.data || {};
@@ -948,6 +960,7 @@ function inspectBundle(files, { fallbackName = 'plugin', installDir = '', source
  const { profile: hooksProfile, decls: hookDecls } = hooksOf(files);
  const hooks = collectHooks(files, hookDecls);
  const hookEvents = Object.keys(hooks);
+ const revision = bundleRevision(files);
 
  const rawName = String(manifest.name || fallbackName || 'plugin').trim();
  const id = safeSlug(rawName) || safeSlug(fallbackName) || 'plugin';
@@ -1110,6 +1123,7 @@ function inspectBundle(files, { fallbackName = 'plugin', installDir = '', source
   hooks,
   hookEvents,
   hooksProfile,
+  revision,
   mcpServers: mcpSpecs,
   scripts,
   fileCount: keys.length,
@@ -1158,6 +1172,7 @@ class PluginManager {
      models: normalizeModels(p.models),
      installedAt: Number(p.installedAt) || Date.now(),
      updatedAt: Number(p.updatedAt) || Date.now(),
+     hooksRevision: String(p.hooksRevision || ''),
     }));
   } else {
    this.entries = [];
@@ -1172,8 +1187,13 @@ class PluginManager {
   return path.join(this.pluginsDir, safeSlug(id));
  }
 
+ dataDirOf(id) {
+  return path.join(path.dirname(this.pluginsDir), 'plugin-data', safeSlug(id));
+ }
+
  inspectInstalled(entry) {
   const dir = this.dirOf(entry.id);
+  const dataDir = this.dataDirOf(entry.id);
   try {
    const files = walkLocalDir(dir);
    const info = inspectBundle(files, {
@@ -1192,11 +1212,17 @@ class PluginManager {
     installedAt: entry.installedAt,
     updatedAt: entry.updatedAt,
     dir,
+    dataDir,
+    hooksRevision: entry.hooksRevision || '',
+    hooksConfirmed: !!entry.hooksRevision && entry.hooksRevision === info.revision,
    };
   } catch {
    return {
     ...entry,
     dir,
+    dataDir,
+    hooksRevision: entry.hooksRevision || '',
+    hooksConfirmed: false,
     skills: [],
     commands: [],
     agents: [],
@@ -1204,6 +1230,7 @@ class PluginManager {
     hooks: {},
     hookEvents: [],
     hooksProfile: '',
+    revision: '',
     mcpServers: [],
     scripts: [],
     fileCount: 0,
@@ -1465,6 +1492,7 @@ class PluginManager {
     models: prev?.models || '',
     installedAt: prev?.installedAt || now,
     updatedAt: now,
+    hooksRevision: prev && preview.revision && prev.hooksRevision === preview.revision ? preview.revision : '',
    };
    if (prev) {
     const idx = this.entries.findIndex(e => e.id === preview.id);
@@ -1521,6 +1549,25 @@ class PluginManager {
   const ready = await this.prepare(sourceInput, name);
   if (!ready.token) return ready;
   return this.commit(ready.token, { secretsByServer, connectMcp });
+ }
+
+ async setHooks(id, allow, revision = '') {
+  this.ensureLoaded();
+  const entry = this.entries.find(e => e.id === id);
+  if (!entry) return { ok: false, error: 'Plugin not found' };
+  const info = this.inspectInstalled(entry);
+  if (allow) {
+   if (!info.hookEvents?.length) return { ok: false, error: 'This plugin declares no hooks' };
+   if (!revision || String(revision) !== info.revision) return { ok: false, error: 'The plugin changed; review its hooks again' };
+   entry.hooksRevision = info.revision;
+   try { fs.mkdirSync(this.dataDirOf(entry.id), { recursive: true }); } catch {}
+  } else {
+   entry.hooksRevision = '';
+  }
+  entry.updatedAt = Date.now();
+  this.saveToDisk();
+  this.emitChange();
+  return { ok: true, plugin: this.inspectInstalled(entry) };
  }
 
  async toggle(id, enabled) {
@@ -1593,6 +1640,7 @@ function setup({ fromApp, getMcpManager, changed, skillsChanged } = {}) {
  ipcMain.handle('plugins:install', (event, source, opts) => fromApp(event) ? manager.installDirect(source, opts || {}) : { error: 'Not allowed' });
  ipcMain.handle('plugins:toggle', (event, id, enabled) => fromApp(event) ? manager.toggle(id, enabled) : { ok: false, error: 'Not allowed' });
  ipcMain.handle('plugins:set-models', (event, id, models) => fromApp(event) ? manager.setModels(id, models) : { ok: false, error: 'Not allowed' });
+ ipcMain.handle('plugins:set-hooks', (event, id, allow, revision) => fromApp(event) ? manager.setHooks(id, !!allow, revision) : { ok: false, error: 'Not allowed' });
  ipcMain.handle('plugins:remove', (event, id) => fromApp(event) ? manager.remove(id) : { ok: false, error: 'Not allowed' });
  ipcMain.handle('plugins:pick-local', async (event, kind = 'folder') => {
   if (!fromApp(event)) return '';
