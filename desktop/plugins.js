@@ -825,10 +825,100 @@ function replaceRootVars(value, rootDir) {
  return value;
 }
 
+// ---- Plugin hooks (manifest "hooks": a .json path inside the bundle, a list of them, or an inline event map)
+const HOOK_LIMIT = { files: 40, events: 50, handlers: 100 };
+const HOOK_EVENT = /^[A-Za-z][A-Za-z0-9_]*$/;
+const FIELD_PARENT = new Set(['__proto__', 'constructor', 'prototype']);
+
+const plainObject = value => !!value && typeof value === 'object' && !Array.isArray(value);
+
+// A path inside the bundle only; anything absolute, escaped or empty is ignored instead of refusing the plugin.
+function hookFilePath(raw) {
+ const text = String(raw ?? '').trim().replace(/\\/g, '/');
+ if (!text || text.startsWith('/') || /^[A-Za-z]:/.test(text)) return '';
+ const clean = path.posix.normalize(text.replace(/^(?:\.\/)+/, ''));
+ if (!clean || clean === '.' || clean === '..' || clean.startsWith('../') || clean.includes('/../')) return '';
+ return clean;
+}
+
+// One hooks declaration as { Event: [{ matcher?, hooks: [...] }] }, bounded and kept to plain objects.
+function hookMapOf(value) {
+ if (!plainObject(value)) return {};
+ const source = plainObject(value.hooks) ? value.hooks : value;
+ if (!Object.values(source).some(Array.isArray)) return {};
+ const out = {};
+ let handlers = 0;
+ for (const [event, groups] of Object.entries(source)) {
+  if (Object.keys(out).length >= HOOK_LIMIT.events) break;
+  if (FIELD_PARENT.has(event) || !HOOK_EVENT.test(event) || !Array.isArray(groups)) continue;
+  const list = [];
+  for (const group of groups) {
+   if (!plainObject(group) || handlers >= HOOK_LIMIT.handlers) continue;
+   const hooks = [];
+   for (const handler of Array.isArray(group.hooks) ? group.hooks : []) {
+    if (!plainObject(handler) || handlers >= HOOK_LIMIT.handlers) continue;
+    hooks.push(handler);
+    handlers++;
+   }
+   if (!hooks.length) continue;
+   const matcher = typeof group.matcher === 'string' ? group.matcher.trim().slice(0, 200) : '';
+   list.push(matcher ? { matcher, hooks } : { hooks });
+  }
+  if (list.length) out[event] = list;
+ }
+ return out;
+}
+
+// What an enabled plugin declares to run at its moments. Broken, empty or missing files are skipped (fail open);
+// a definition listed twice is kept once. The rules engine decides which events and handler types it can run.
+function collectHooks(files, manifest) {
+ const out = {};
+ if (!plainObject(manifest) || !Object.prototype.hasOwnProperty.call(manifest, 'hooks')) return out;
+ const decl = manifest.hooks;
+ const sources = Array.isArray(decl) ? decl : [decl];
+ const seenFiles = new Set();
+ const seenDefs = new Set();
+ let handlers = 0, read = 0;
+ const merge = map => {
+  for (const [event, groups] of Object.entries(map)) {
+   if (FIELD_PARENT.has(event) || !HOOK_EVENT.test(event)) continue;
+   for (const group of groups) {
+    const hooks = [];
+    for (const handler of group.hooks || []) {
+     if (handlers >= HOOK_LIMIT.handlers) break;
+     const key = JSON.stringify([event, group.matcher || '', handler]);
+     if (seenDefs.has(key)) continue;
+     seenDefs.add(key);
+     hooks.push(handler);
+     handlers++;
+    }
+    if (!hooks.length) continue;
+    (out[event] ||= []).push(group.matcher ? { matcher: group.matcher, hooks } : { hooks });
+   }
+  }
+ };
+ for (const item of sources) {
+  if (handlers >= HOOK_LIMIT.handlers) break;
+  if (typeof item === 'string') {
+   const rel = hookFilePath(item);
+   if (!rel || seenFiles.has(rel) || read >= HOOK_LIMIT.files || !files.has(rel)) continue;
+   seenFiles.add(rel);
+   read++;
+   const parsed = tryJson(files.get(rel).toString('utf8'));
+   if (parsed) merge(hookMapOf(parsed));
+  } else if (plainObject(item)) {
+   merge(hookMapOf(item));
+  }
+ }
+ return out;
+}
+
 function inspectBundle(files, { fallbackName = 'plugin', installDir = '', source = '', from = '', starterId = '' } = {}) {
  const manifestInfo = findManifestInMap(files);
  const manifest = manifestInfo?.data || {};
  const format = manifestInfo?.format || 'bundle';
+ const hooks = collectHooks(files, manifest);
+ const hookEvents = Object.keys(hooks);
 
  const rawName = String(manifest.name || fallbackName || 'plugin').trim();
  const id = safeSlug(rawName) || safeSlug(fallbackName) || 'plugin';
@@ -988,6 +1078,8 @@ function inspectBundle(files, { fallbackName = 'plugin', installDir = '', source
   commands,
   agents,
   rules,
+  hooks,
+  hookEvents,
   mcpServers: mcpSpecs,
   scripts,
   fileCount: keys.length,
@@ -1079,6 +1171,8 @@ class PluginManager {
     commands: [],
     agents: [],
     rules: [],
+    hooks: {},
+    hookEvents: [],
     mcpServers: [],
     scripts: [],
     fileCount: 0,
