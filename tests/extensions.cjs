@@ -494,6 +494,47 @@ async function testPluginHooks() {
   && inlineInfo.hooks.SessionStart?.[0]?.hooks[0]?.command === 'node inline.js'
   && unwrappedInfo.hooks.SessionStart?.[0]?.hooks[0]?.command === 'node flat.js');
 
+ const defaultOnly = bundle({
+  '.claude-plugin/plugin.json': manifest('default-hooks-fixture'),
+  'hooks/hooks.json': { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node default.js' }] }] } },
+ });
+ const defaultInfo = PluginsHost.inspectBundle(defaultOnly, { fallbackName: 'default-hooks-fixture' });
+ const merged = bundle({
+  '.claude-plugin/plugin.json': manifest('merged-hooks-fixture', { hooks: [{ UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'node inline.js' }] }] }] }),
+  'hooks/hooks.json': { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node default.js' }] }] } },
+ });
+ const mergedInfo = PluginsHost.inspectBundle(merged, { fallbackName: 'merged-hooks-fixture' });
+ check('plugin hooks: default hooks/hooks.json is read without manifest hooks, and Claude manifest hooks add to it',
+  defaultInfo.hooksProfile === 'claude' && Object.keys(defaultInfo.hooks).join(',') === 'SessionStart'
+  && mergedInfo.hooksProfile === 'claude' && Object.keys(mergedInfo.hooks).sort().join(',') === 'SessionStart,UserPromptSubmit');
+
+ const codexEmpty = bundle({
+  '.codex-plugin/plugin.json': manifest('codex-empty-fixture', { hooks: {} }),
+  'hooks/hooks.json': { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node should-not-run.js' }] }] } },
+ });
+ const codexEmptyInfo = PluginsHost.inspectBundle(codexEmpty, { fallbackName: 'codex-empty-fixture' });
+ const codexExplicit = bundle({
+  '.codex-plugin/plugin.json': manifest('codex-explicit-fixture', { hooks: './hooks/only.json' }),
+  'hooks/hooks.json': { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node default.js' }] }] } },
+  'hooks/only.json': { hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'node explicit.js' }] }] } },
+ });
+ const codexExplicitInfo = PluginsHost.inspectBundle(codexExplicit, { fallbackName: 'codex-explicit-fixture' });
+ check('plugin hooks: Codex explicit hooks replace default hooks/hooks.json, including explicit empty',
+  codexEmptyInfo.hooksProfile === 'codex' && Object.keys(codexEmptyInfo.hooks).length === 0
+  && codexExplicitInfo.hooksProfile === 'codex' && Object.keys(codexExplicitInfo.hooks).join(',') === 'UserPromptSubmit'
+  && codexExplicitInfo.hooks.UserPromptSubmit[0].hooks[0].command === 'node explicit.js');
+
+ const portable = bundle({
+  'plugin.json': manifest('portable-codex-fixture', { extensions: { 'com.openai': { hooks: './hooks/portable.json' } } }),
+  '.codex-plugin/plugin.json': manifest('portable-codex-fixture', { hooks: './hooks/legacy.json' }),
+  'hooks/portable.json': { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'node portable.js' }] }] } },
+  'hooks/legacy.json': { hooks: { SubagentStart: [{ hooks: [{ type: 'command', command: 'node legacy.js' }] }] } },
+ });
+ const portableInfo = PluginsHost.inspectBundle(portable, { fallbackName: 'portable-codex-fixture' });
+ check('plugin hooks: portable extensions["com.openai"] takes priority over the legacy .codex-plugin overlay',
+  portableInfo.hooksProfile === 'codex' && Object.keys(portableInfo.hooks).join(',') === 'SessionStart'
+  && portableInfo.hooks.SessionStart[0].hooks[0].command === 'node portable.js');
+
  const unsafe = bundle({
   '.claude-plugin/plugin.json': manifest('unsafe-fixture', { hooks: [
    '../evil.json', 'C:\\evil.json', '/etc/evil.json', './hooks/../hooks/missing.json',

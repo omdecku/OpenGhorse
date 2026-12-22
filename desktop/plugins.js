@@ -871,11 +871,8 @@ function hookMapOf(value) {
 
 // What an enabled plugin declares to run at its moments. Broken, empty or missing files are skipped (fail open);
 // a definition listed twice is kept once. The rules engine decides which events and handler types it can run.
-function collectHooks(files, manifest) {
+function collectHooks(files, declarations) {
  const out = {};
- if (!plainObject(manifest) || !Object.prototype.hasOwnProperty.call(manifest, 'hooks')) return out;
- const decl = manifest.hooks;
- const sources = Array.isArray(decl) ? decl : [decl];
  const seenFiles = new Set();
  const seenDefs = new Set();
  let handlers = 0, read = 0;
@@ -897,27 +894,59 @@ function collectHooks(files, manifest) {
    }
   }
  };
- for (const item of sources) {
+ for (const declaration of declarations || []) {
   if (handlers >= HOOK_LIMIT.handlers) break;
-  if (typeof item === 'string') {
-   const rel = hookFilePath(item);
-   if (!rel || seenFiles.has(rel) || read >= HOOK_LIMIT.files || !files.has(rel)) continue;
-   seenFiles.add(rel);
-   read++;
-   const parsed = tryJson(files.get(rel).toString('utf8'));
-   if (parsed) merge(hookMapOf(parsed));
-  } else if (plainObject(item)) {
-   merge(hookMapOf(item));
+  for (const item of Array.isArray(declaration) ? declaration : [declaration]) {
+   if (handlers >= HOOK_LIMIT.handlers) break;
+   if (typeof item === 'string') {
+    const rel = hookFilePath(item);
+    if (!rel || seenFiles.has(rel) || read >= HOOK_LIMIT.files || !files.has(rel)) continue;
+    seenFiles.add(rel);
+    read++;
+    const parsed = tryJson(files.get(rel).toString('utf8'));
+    if (parsed) merge(hookMapOf(parsed));
+   } else if (plainObject(item)) {
+    merge(hookMapOf(item));
+   }
   }
  }
  return out;
+}
+
+function manifestAt(files, rel) {
+ if (!files.has(rel)) return null;
+ const parsed = tryJson(files.get(rel).toString('utf8'));
+ return plainObject(parsed) ? parsed : null;
+}
+
+// Which host profile the bundle declares its lifecycle hooks for. A portable Codex root manifest's
+// extensions["com.openai"] replaces .codex-plugin/plugin.json entirely; an explicit Codex hooks field replaces the
+// default hooks/hooks.json (even when empty), while Claude's manifest hooks add to that default. One profile is read
+// per bundle, Codex first when it declares hooks or ships the default file.
+function hooksOf(files) {
+ const root = manifestAt(files, 'plugin.json');
+ const ext = root && plainObject(root.extensions) && plainObject(root.extensions['com.openai']) ? root.extensions['com.openai'] : null;
+ const codex = ext || manifestAt(files, '.codex-plugin/plugin.json');
+ const hasDefault = files.has('hooks/hooks.json');
+ const own = (obj, key) => !!obj && Object.prototype.hasOwnProperty.call(obj, key);
+ if (codex && (own(codex, 'hooks') || hasDefault)) {
+  return { profile: 'codex', decls: [own(codex, 'hooks') ? codex.hooks : './hooks/hooks.json'] };
+ }
+ const claude = manifestAt(files, '.claude-plugin/plugin.json');
+ const cursor = manifestAt(files, '.cursor-plugin/plugin.json');
+ const generic = [claude, cursor, root].find(item => own(item, 'hooks') && !(item === root && ext));
+ const decls = [];
+ if (hasDefault) decls.push('./hooks/hooks.json');
+ if (generic) decls.push(generic.hooks);
+ return decls.length ? { profile: 'claude', decls } : { profile: '', decls: [] };
 }
 
 function inspectBundle(files, { fallbackName = 'plugin', installDir = '', source = '', from = '', starterId = '' } = {}) {
  const manifestInfo = findManifestInMap(files);
  const manifest = manifestInfo?.data || {};
  const format = manifestInfo?.format || 'bundle';
- const hooks = collectHooks(files, manifest);
+ const { profile: hooksProfile, decls: hookDecls } = hooksOf(files);
+ const hooks = collectHooks(files, hookDecls);
  const hookEvents = Object.keys(hooks);
 
  const rawName = String(manifest.name || fallbackName || 'plugin').trim();
@@ -1080,6 +1109,7 @@ function inspectBundle(files, { fallbackName = 'plugin', installDir = '', source
   rules,
   hooks,
   hookEvents,
+  hooksProfile,
   mcpServers: mcpSpecs,
   scripts,
   fileCount: keys.length,
@@ -1173,6 +1203,7 @@ class PluginManager {
     rules: [],
     hooks: {},
     hookEvents: [],
+    hooksProfile: '',
     mcpServers: [],
     scripts: [],
     fileCount: 0,
