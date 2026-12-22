@@ -182,6 +182,45 @@ const inPrivateStore = file => {
  return within(pathKey(full), pathKey(root)) || within(pathKey(physical(full)), pathKey(physical(root)));
 };
 
+function envValue(name) {
+ const wanted = String(name || '');
+ const key = WINDOWS ? Object.keys(process.env).find(item => item.toLowerCase() === wanted.toLowerCase()) : wanted;
+ return key && process.env[key] ? process.env[key] : '';
+}
+
+// The real system temp folders, as main sees them: rendered paths must resolve inside one of these before Auto allows them.
+function tempRoots() {
+ const dirs = [os.tmpdir()];
+ try { const own = app.getPath('temp'); if (own) dirs.push(own); } catch {}
+ for (const key of ['TEMP', 'TMP', 'TMPDIR']) { const value = envValue(key); if (value) dirs.push(value); }
+ const out = [];
+ for (const dir of dirs) {
+  if (typeof dir !== 'string' || !path.isAbsolute(dir)) continue;
+  try {
+   const real = fs.realpathSync(dir);
+   if (!out.some(item => pathKey(item) === pathKey(real))) out.push(real);
+  } catch {}
+ }
+ return out;
+}
+
+// The final path a shell variable or shorthand in a policy check names, with existing parents resolved through links.
+function canonicalPath(file, cwd) {
+ if (typeof file !== 'string' || !file.trim()) return null;
+ let text = file.trim().replace(/^['"]|['"]$/g, '');
+ const replace = (pattern, pick) => { text = text.replace(pattern, pick); };
+ replace(/^\$\{?env:([A-Za-z_][\w]*)\}?/i, (all, name) => envValue(name) || all);
+ replace(/^%([A-Za-z_][\w]*)%/, (all, name) => envValue(name) || all);
+ replace(/^\$\{([A-Za-z_][\w]*)\}/, (all, name) => (name === 'HOME' ? os.homedir() : envValue(name)) || all);
+ replace(/^\$([A-Za-z_][\w]*)/, (all, name) => (name === 'HOME' ? os.homedir() : envValue(name)) || all);
+ if (text === '~') text = os.homedir();
+ else if (/^~[\\/]/.test(text)) text = path.join(os.homedir(), text.slice(2));
+ if (/\$\{?env:|%[A-Za-z_][\w]*%|^\$\{?[A-Za-z_][\w]*\}?/i.test(text)) return null;
+ const base = typeof cwd === 'string' && path.isAbsolute(cwd) ? cwd : '';
+ if (!base && !path.isAbsolute(text)) return null;
+ try { return physical(path.resolve(base || os.homedir(), text)); } catch { return null; }
+}
+
 function resolvePath(cwd, file) {
  if (typeof file !== 'string' || !file.trim()) throw Object.assign(new Error('path is empty'), { plain: true });
  const clean = file.trim().replace(/^~(?=$|[\\/])/, os.homedir());
@@ -648,4 +687,4 @@ async function release(dir) {
  return fs.promises.rmdir(dir).then(() => true, () => false);
 }
 
-module.exports = { runTool, cancel, cancelAll, environment, guide, release, mark, changed, changes, ports, CHATS, pageRequest };
+module.exports = { runTool, cancel, cancelAll, environment, tempRoots, canonicalPath, guide, release, mark, changed, changes, ports, CHATS, pageRequest };

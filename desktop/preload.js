@@ -261,6 +261,18 @@ contextBridge.exposeInMainWorld('openghost', {
   run: (id, name, args, cwd) => ipcRenderer.invoke('tool:run', id, name, args, cwd),
   cancel: id => ipcRenderer.invoke('tool:cancel', id),
   environment: () => ipcRenderer.invoke('tool:environment'),
+  tempRoots: () => {
+   try {
+    const roots = ipcRenderer.sendSync('tool:temp-roots');
+    return Array.isArray(roots) ? roots : [];
+   } catch { return []; }
+  },
+  canonicalPath: (file, cwd) => {
+   try {
+    const found = ipcRenderer.sendSync('tool:canonical-path', file, cwd);
+    return typeof found === 'string' && found ? found : null;
+   } catch { return null; }
+  },
   guide: folder => ipcRenderer.invoke('tool:guide', folder),
   mark: folder => ipcRenderer.invoke('tool:mark', folder),
   changed: token => ipcRenderer.invoke('tool:changed', token),

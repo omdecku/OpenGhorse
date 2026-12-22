@@ -12,8 +12,27 @@ let count = 0;
 function check(name, value) { assert.ok(value, name); count++; console.log('ok  ' + name); }
 const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 
-function tools(platform) {
- const c = { window: { openghost: { platform, tools: {} }, browserPanel: null }, console, URL, AbortController, DOMException, TextEncoder, TextDecoder, Uint8Array, btoa, atob, crypto: require('node:crypto').webcrypto, setTimeout, clearTimeout, I18n: { t: key => key }, Usage: { parts: () => null }, Skills: { blocks: () => '' }, Providers: {}, AgentLine: { show() {}, deed: () => '' } };
+function tools(platform, options = {}) {
+ const temp = platform === 'win32' ? 'C:\\Users\\me\\AppData\\Local\\Temp' : '/tmp';
+ const pathLib = platform === 'win32' ? path.win32 : path.posix;
+ const home = platform === 'win32' ? 'C:\\Users\\me' : '/home/u';
+ const defaultCwd = platform === 'win32' ? 'C:\\project' : '/home/u/proj';
+ const canonicalPath = (file, cwd) => {
+  if (options.unknown) return null;
+  let text = String(file ?? '').trim().replace(/^['"]|['"]$/g, '');
+  text = text.replace(/^(?:\$env:(?:TEMP|TMP)|\$\{env:(?:TEMP|TMP)\}|%TEMP%|%TMP%|\$env:LOCALAPPDATA[\\/]Temp|%LOCALAPPDATA%[\\/]Temp|\$TMPDIR|\$\{TMPDIR\}|%TMPDIR%)/i, () => temp);
+  if (/^(?:\$env:|\$\{env:|%[A-Za-z_]+%|\$[A-Za-z_])/i.test(text)) return null;
+  if (/^~($|[\\/])/.test(text)) text = home + text.slice(1);
+  const full = pathLib.isAbsolute(text) ? pathLib.normalize(text) : pathLib.resolve(cwd || defaultCwd, text);
+  for (const [from, to] of Object.entries(options.links || {})) {
+   const key = platform === 'win32' ? from.toLowerCase() : from;
+   const target = platform === 'win32' ? full.toLowerCase() : full;
+   if (target === key || target.startsWith(key + pathLib.sep)) return to + full.slice(from.length);
+  }
+  return full;
+ };
+ const bridge = { tempRoots: () => options.noRoots ? [] : [temp], canonicalPath };
+ const c = { window: { openghost: { platform, tools: bridge }, browserPanel: null }, console, URL, AbortController, DOMException, TextEncoder, TextDecoder, Uint8Array, btoa, atob, crypto: require('node:crypto').webcrypto, setTimeout, clearTimeout, I18n: { t: key => key }, Usage: { parts: () => null }, Skills: { blocks: () => '' }, Providers: {}, AgentLine: { show() {}, deed: () => '' } };
  vm.createContext(c);
  vm.runInContext(read('agent-tools.js'), c);
  c.window.AgentTools.context = c;
@@ -39,6 +58,16 @@ async function main() {
  check('Writing into the literal Windows temp folder runs', !shell('New-Item -ItemType Directory C:\\Users\\me\\AppData\\Local\\Temp\\og-test'));
  check('Writing into $env:TEMP runs', !shell('New-Item -ItemType Directory $env:TEMP\\og-test'));
  check('Writing to APPDATA outside temp still asks', shell('New-Item -ItemType Directory $env:APPDATA\\og-test'));
+ check('A temp path with parent hops that leaves temp asks', shell('Remove-Item C:\\Users\\me\\AppData\\Local\\Temp\\..\\secret -Recurse'));
+ check('$env:TEMP with parent hops that leaves temp asks', shell('Remove-Item $env:TEMP\\..\\secret -Recurse'));
+ check('write_file through a temp path with parent hops asks', auto('write_file', { path: 'C:\\Users\\me\\AppData\\Local\\Temp\\..\\evil.txt', content: 'x' }));
+ const escaped = tools('win32', { links: { 'C:\\Users\\me\\AppData\\Local\\Temp\\link': 'C:\\Windows\\System32' } });
+ check('A junction inside temp that resolves outside asks',
+  escaped.needsApproval(escaped.shell, { command: 'Remove-Item C:\\Users\\me\\AppData\\Local\\Temp\\link\\x -Recurse' }, { mode: 'auto', cwd }));
+ const unknownTemp = tools('win32', { unknown: true });
+ check('An unknown canonical temp path asks',
+  unknownTemp.needsApproval(unknownTemp.shell, { command: 'Remove-Item C:\\Users\\me\\AppData\\Local\\Temp\\og-cache -Recurse' }, { mode: 'auto', cwd }) &&
+  unknownTemp.needsApproval('write_file', { path: 'C:\\Users\\me\\AppData\\Local\\Temp\\x.txt', content: 'x' }, { mode: 'auto', cwd }));
 
  // --- Shell: deletions are judged by their targets ---
  check('Deleting build output inside the project runs', !shell('Remove-Item build -Recurse -Force'));

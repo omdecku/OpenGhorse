@@ -474,6 +474,8 @@ ipcMain.handle('tool:cancel', (event, id) => {
  if (fromApp(event) && !require('./agent-host').cancel(event.sender, id)) Tools.cancel(id);
 });
 ipcMain.handle('tool:environment', event => fromApp(event) ? Tools.environment() : null);
+ipcMain.on('tool:temp-roots', event => { event.returnValue = fromApp(event) ? Tools.tempRoots() : []; });
+ipcMain.on('tool:canonical-path', (event, file, cwd) => { event.returnValue = fromApp(event) ? Tools.canonicalPath(file, cwd) : null; });
 ipcMain.handle('tool:guide', (event, folder) => fromApp(event) ? Tools.guide(folder) : null);
 // Agents sharing a folder (Desk in chat.js): which files a command changed, and the ports this computer listens on.
 ipcMain.handle('tool:mark', (event, folder) => fromApp(event) ? Tools.mark(folder) : '');

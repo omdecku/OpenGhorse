@@ -438,25 +438,41 @@ const READ_ONLY_UNSAFE = [
 ];
 const SAFE_DEV = /\/dev\/(null|stdout|stderr|tty)\b/g;
 
-// The folders Auto treats as the workspace: the project and the computer's temp folder, where builds, caches and
-// scratch files live. Antigravity Auto and Codex's workspace-write sandbox allow temp too.
+// The folders Auto treats as the workspace: the project and the computer's real temp folder, where builds, caches and
+// scratch files live. Antigravity Auto and Codex's workspace-write sandbox allow temp too, but only after the final path
+// resolves inside the roots main reports; a temp-looking string, a `..` escape or a link out of temp still asks.
 const TEMP_WINDOWS = /(^|[\\/])AppData[\\/]Local[\\/]Temp(?=[\\/]|$)/i;
+const TEMP_HINT = WINDOWS ? TEMP_WINDOWS : /^\/(private\/)?(tmp|var\/folders)(\/|$)/;
 const TEMP_REF = /^(?:\$env:(?:TEMP|TMP)|\$\{env:(?:TEMP|TMP)\}|%TEMP%|%TMP%|\$TMPDIR|\$\{TMPDIR\}|%TMPDIR%|\$env:LOCALAPPDATA[\\/]Temp|%LOCALAPPDATA%[\\/]Temp)(?=[\\/]|$)/i;
-function tempPath(path) {
- const raw = String(path ?? '').trim().replace(/^['"]|['"]$/g, '');
- if (!raw) return false;
- if (TEMP_REF.test(raw)) return true;
- return WINDOWS ? TEMP_WINDOWS.test(raw) : /^\/(private\/)?(tmp|var\/folders)(\/|$)/.test(raw);
+const under = (root, target) => target === root || target.startsWith(`${root}${PATHS.sep}`);
+let cachedTempRoots = [];
+function tempRoots() {
+ if (cachedTempRoots.length) return cachedTempRoots;
+ const listed = bridge?.tempRoots?.();
+ const roots = Array.isArray(listed) ? listed.map(norm).filter(Boolean) : [];
+ if (roots.length) cachedTempRoots = roots;
+ return roots;
 }
-
+function canonicalPath(file, cwd) {
+ const lookup = bridge?.canonicalPath;
+ if (typeof lookup !== 'function') return '';
+ try {
+  const found = lookup(String(file ?? ''), String(cwd ?? ''));
+  return typeof found === 'string' && found ? norm(found) : '';
+ } catch {
+  return '';
+ }
+}
+const inTemp = target => !!target && tempRoots().some(item => under(item, target));
 function withinWorkspace(cwd, path) {
  const raw = String(path ?? '').trim().replace(/^['"]|['"]$/g, '');
  if (!raw) return false;
- if (tempPath(raw)) return true;
+ if (TEMP_REF.test(raw)) return inTemp(canonicalPath(raw, cwd));
  if (/^(~|\$HOME\b|\$\{HOME\}|\$env:|%[A-Za-z_]+%)/i.test(raw)) return false;
  const full = resolve(cwd, raw);
  if (!full) return false;
- if (tempPath(full)) return true;
+ const roots = tempRoots(), normalized = norm(full);
+ if (TEMP_HINT.test(full) || roots.some(root => under(root, normalized))) return inTemp(canonicalPath(full, cwd));
  return inside(cwd, full);
 }
 
