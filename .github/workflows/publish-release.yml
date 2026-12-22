@@ -1,0 +1,85 @@
+name: Publish release builds
+
+# Build the macOS and Linux packages for an existing GitHub release tag on
+# GitHub-hosted runners (macOS .dmg cannot be built on Windows), verify them
+# with the same checks as the upstream Build workflow, and attach the files
+# to the release. Manual only; keeps the release notes/tag untouched.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach assets to (for example v1.6.2)
+        required: true
+        default: v1.6.2
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm ci
+      - name: Build
+        run: npm run dist:mac
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - name: Verify and smoke-test package
+        run: |
+          app=$(find dist -name 'OpenGhost.app' -type d | head -1)
+          test -n "$app"
+          node .github/checks/verify-package.js "$app/Contents/Resources/app.asar"
+          APP_EXEC="$app/Contents/MacOS/OpenGhost" OUT="$RUNNER_TEMP/mac-smoke" node .github/checks/release-smoke.js
+      - name: Upload macOS dmg to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.inputs.tag }}" dist/*.dmg --repo "$GITHUB_REPOSITORY" --clobber
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-smoke
+          path: |
+            ${{ runner.temp }}/mac-smoke/*.png
+            ${{ runner.temp }}/mac-smoke/report.json
+            ${{ runner.temp }}/mac-smoke/app.log
+          if-no-files-found: ignore
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm ci
+      - name: Build
+        run: npm run dist:linux
+      - name: Verify and smoke-test package
+        run: |
+          node .github/checks/verify-package.js dist/linux-unpacked/resources/app.asar
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb > /dev/null
+          APP_EXEC="$PWD/dist/linux-unpacked/openghost" OUT="$RUNNER_TEMP/linux-smoke" xvfb-run -a -s '-screen 0 1440x900x24' node .github/checks/release-smoke.js
+      - name: Upload Linux archive to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.inputs.tag }}" dist/*.tar.gz --repo "$GITHUB_REPOSITORY" --clobber
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-smoke
+          path: |
+            ${{ runner.temp }}/linux-smoke/*.png
+            ${{ runner.temp }}/linux-smoke/report.json
+            ${{ runner.temp }}/linux-smoke/app.log
+          if-no-files-found: ignore
