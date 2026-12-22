@@ -192,7 +192,7 @@ async function main() {
  const mainChat = Object.create(c.window.Chat.prototype), origin = { id: 'r', brief: 'old', record: { id: 'r' } };
  let written = '';
  const recordLib = { chat: () => ({ id: 'r' }), isProtected: () => false, record: async () => written, saveRecord: async (_id, text) => { written = text; return true; } };
- Object.assign(mainChat, { library: recordLib, agent: () => true, settings: { mode: 'agent' }, peerLines: () => '', cwd: () => 'C:\\Project', routinable: () => false });
+ Object.assign(mainChat, { library: recordLib, agent: () => true, settings: { mode: 'agent', legacyEffort: '', resolve: id => id || 'fixture:model', configFor: id => ({ id: id || 'fixture:model', provider: 'fixture', ready: true }) }, peerLines: () => '', cwd: () => 'C:\\Project', routinable: () => false });
  await mainChat.useRecord(origin, {}, { action: 'write', text: 'x'.repeat(40000) });
  check('40000 characters accepted', written.length, 40000);
  await mainChat.useRecord(origin, {}, { action: 'write', text: 'y'.repeat(40001) });
