@@ -6784,7 +6784,7 @@ class Chat {
   }
   if (state.root.parentNode !== view.el) view.el.insertBefore(state.root, view.el.firstChild);
   state.count.textContent = String(rows.length);
-  const key = JSON.stringify(rows);
+  const key = `${JSON.stringify(rows)}:${rows.hidden || 0}`;
   if (key !== state.key) {
    state.key = key;
    window.WorkLog.fill(state.body, rows, state);

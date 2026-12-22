@@ -1206,6 +1206,7 @@
  'work.result.error': 'Ошибка',
  'work.more': '… ещё символов: {n}',
  'work.moreLines': '… ещё строк: {n}',
+ 'work.moreSteps': '… ещё шагов: {n}',
  'queued.now': 'Отправить сейчас: агент прочитает его сразу',
  'queued.nowLabel': 'Отправить сейчас',
  'queued.remove': 'Отменить: текст вернётся в поле ввода',

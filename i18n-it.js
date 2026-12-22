@@ -1199,6 +1199,7 @@
  'work.result.error': 'Errore',
  'work.more': '… altri {n} caratteri',
  'work.moreLines': '… altre {n} righe',
+ 'work.moreSteps': '… altri {n} passaggi',
  'queued.now': 'Invia ora: l’agente lo legge subito',
  'queued.nowLabel': 'Invia ora',
  'queued.remove': 'Annulla: il testo torna nel campo',

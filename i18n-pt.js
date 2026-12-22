@@ -1202,6 +1202,7 @@ window.I18nMore.pt = {
  'work.result.error': 'Erro',
  'work.more': '… mais {n} caracteres',
  'work.moreLines': '… mais {n} linhas',
+ 'work.moreSteps': '… mais {n} passos',
  'queued.now': 'Enviar agora: o agente lê imediatamente',
  'queued.nowLabel': 'Enviar agora',
  'queued.remove': 'Cancelar: o texto volta para o campo',
