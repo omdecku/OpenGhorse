@@ -13,6 +13,7 @@
  'split.label': '分屏视图',
  'split.resize': '调整对话宽度',
  'chat.new': '新建对话',
+ 'chat.legacyRuntime': '此对话是使用 Antigravity 启动的，但此版本已不再提供该功能。历史记录仍可查看，但对话为只读，无法发送给其他模型。请新建对话以继续。',
  'chats.label': '对话',
  'chats.pinned': '置顶',
  'chats.home': '对话',

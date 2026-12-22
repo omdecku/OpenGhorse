@@ -10,6 +10,7 @@
  'split.label': 'Split View',
  'split.resize': 'Redimensionner les chats',
  'chat.new': 'Nouveau chat',
+ 'chat.legacyRuntime': 'Cette discussion a été démarrée avec Antigravity, qui n’est plus disponible dans cette version. L’historique reste lisible, mais la discussion est en lecture seule et ne peut pas être envoyée à un autre modèle. Démarrez une nouvelle discussion pour continuer.',
  'chats.label': 'Chats',
  'chats.pinned': 'Épinglés',
  'chats.home': 'Chats',

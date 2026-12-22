@@ -14,6 +14,7 @@ window.I18nMore.pt = {
  'split.label': 'Tela dividida',
  'split.resize': 'Redimensionar chats',
  'chat.new': 'Novo chat',
+ 'chat.legacyRuntime': 'Este chat foi iniciado com o Antigravity, que não está mais disponível nesta versão. O histórico continua legível, mas o chat é somente leitura e não pode ser enviado a outro modelo. Inicie um novo chat para continuar.',
  'chats.label': 'Chats',
  'chats.pinned': 'Fixados',
  'chats.home': 'Chats',

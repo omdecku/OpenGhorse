@@ -10,6 +10,7 @@
  'split.label': 'Split View',
  'split.resize': 'Ridimensiona le chat',
  'chat.new': 'Nuova chat',
+ 'chat.legacyRuntime': 'Questa chat è stata avviata con Antigravity, che non è più disponibile in questa versione. La cronologia resta leggibile, ma la chat è in sola lettura e non può essere inviata a un altro modello. Inizia una nuova chat per continuare.',
  'chats.label': 'Chat',
  'chats.pinned': 'Fissate',
  'chats.home': 'Chat',

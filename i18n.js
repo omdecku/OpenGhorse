@@ -13,6 +13,7 @@ const STRINGS = {
   'split.label': 'Split View',
   'split.resize': 'Resize chats',
   'chat.new': 'New chat',
+  'chat.legacyRuntime': 'This chat was started with Antigravity, which is no longer available in this version. Its history stays readable here, but the chat is read-only and cannot be sent to another model. Start a new chat to continue.',
   'chats.label': 'Chats',
   'chats.pinned': 'Pinned',
   'chats.home': 'Chats',

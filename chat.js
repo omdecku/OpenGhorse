@@ -1157,6 +1157,23 @@ class Chat {
   return this.workspaceMode === 'chat';
  }
 
+ // A chat started through an external runtime (Antigravity ACP, removed from this build): its history stays readable,
+ // but nothing may send it to another model by default. Read-only with an explanation until the user starts a new chat.
+ legacyRuntime(conv = this.active) {
+  return !!conv?.record?.runtime;
+ }
+
+ legacyNotice(conv = this.active) {
+  if (!this.legacyRuntime(conv) || !conv?.list) return;
+  if (conv.legacyNote?.parentElement === conv.list) return;
+  const note = document.createElement('div');
+  note.className = 'message-note legacy-runtime-note';
+  note.setAttribute('role', 'status');
+  note.textContent = I18n.t('chat.legacyRuntime');
+  conv.list.append(note);
+  conv.legacyNote = note;
+ }
+
  chatTools(conv = this.active) {
   return this.chatToolsFor(conv, this.config(conv));
  }
@@ -2165,6 +2182,7 @@ class Chat {
   this.resize.observe(conv.list);
   const empty = !conv.list.childElementCount;
   this.main.classList.toggle('is-empty', empty && !conv.locked);
+  this.main.classList.toggle('is-legacy-runtime', this.legacyRuntime(conv));
   this.follow = conv.follow;
   if (conv.follow) this.pin();
   else this.thread.scrollTop = conv.scrollTop;
@@ -2344,7 +2362,9 @@ class Chat {
  }
 
  send(text, attachments = []) {
-  const conv = this.active, slots = this.slotsOf(conv), multi = slots.length >= 2;
+  const conv = this.active;
+  if (this.legacyRuntime(conv)) { this.legacyNotice(conv); return false; }
+  const slots = this.slotsOf(conv), multi = slots.length >= 2;
   const config = this.config(conv), saving = this.economyOf(conv), ghost = this.ghostOf(conv);
   if (conv.locked) return false;
   if (conv.turn?.multi) return false;
@@ -6672,6 +6692,7 @@ class Chat {
   window.MessageDates?.sync(conv.list);
   MessageFold.settle(conv.list);
   settle(conv.list);
+  this.legacyNotice(conv);
   this.syncCheckpoints(conv);
  }
 
@@ -7144,7 +7165,7 @@ class Chat {
  }
 
  retry(conv, view) {
-  if (conv.turn) return;
+  if (conv.turn || this.legacyRuntime(conv)) return;
   const config = this.config(conv);
   if (!config.ready) {
    this.settings.open(I18n.t('settings.key.needed'), config.provider);

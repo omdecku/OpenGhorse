@@ -2630,6 +2630,21 @@ ghost-thinking {
   font-size: var(--small-font-size);
 }
 
+/* A chat from the removed Antigravity runtime keeps its history readable, but nothing in it can be sent. */
+.main.is-legacy-runtime .composer {
+  display: none;
+}
+
+.legacy-runtime-note {
+  margin: 16px auto 0;
+  padding: 10px 14px;
+  border: 1px solid var(--composer-border);
+  border-radius: 12px;
+  background: var(--composer-bg);
+  line-height: 1.45;
+  text-align: center;
+}
+
 /* What a rule of the user's did (rules.js): a quiet line under the reply, with the mark of a rule. */
 .message-rule {
   display: flex;
