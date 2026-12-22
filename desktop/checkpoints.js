@@ -127,9 +127,26 @@ async function changes(folder, commit) {
  if (!tree.ok) return tree;
  const diff = await run(folder, ['diff-tree', '-r', '--name-status', '-z', '--no-renames', commit, tree.tree]);
  if (diff.code !== 0) return { ok: false, reason: 'git' };
- const parts = diff.out.split('\0').filter(Boolean), files = [];
- for (let k = 0; k + 1 < parts.length; k += 2) files.push(parts[k + 1]);
- return { ok: true, files };
+ const parts = diff.out.split('\0').filter(Boolean), files = [], added = [];
+ for (let k = 0; k + 1 < parts.length; k += 2) {
+  files.push(parts[k + 1]);
+  if (parts[k].startsWith('A')) added.push(parts[k + 1]);
+ }
+ const dir = await gitDirOf(folder);
+ if (!dir) return { ok: false, reason: 'not-git' };
+ const body = await run(folder, ['log', '-1', '--format=%B', commit]);
+ const saved = body.code === 0 ? blobOf(body.out) : '';
+ let index = false;
+ if (saved) {
+  let current = 'none';
+  const raw = await fs.promises.readFile(path.join(dir, 'index')).catch(() => null);
+  if (raw && raw.length) {
+   const blob = await run(folder, ['hash-object', '--stdin'], { input: raw });
+   current = blob.code === 0 ? blob.out.trim() : '';
+  }
+  index = !!current && current !== saved;
+ }
+ return { ok: true, files, added, index };
 }
 
 // What a restore would touch: the files that changed or went since the checkpoint, and the files made after it.
@@ -142,7 +159,32 @@ async function preview(folder, chatId, at) {
  if (!commit.ok) return commit;
  const touched = await changes(folder, commit.sha);
  if (!touched.ok) return touched;
- return { ok: true, count: touched.files.length, files: touched.files.slice(0, SHOWN) };
+ const files = touched.files.length || !touched.index ? touched.files : ['.git/index'];
+ return { ok: true, count: files.length, files: files.slice(0, SHOWN) };
+}
+
+const inRoot = (root, target) => {
+ const rel = path.relative(root, target);
+ return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+};
+
+// Only files the preview listed as added since the checkpoint are removed; git clean would also take ignored files
+// once an older .gitignore is back.
+async function removeAdded(folder, root, files) {
+ for (const name of files) {
+  const target = path.resolve(root, name);
+  if (!inRoot(root, target)) continue;
+  const info = await fs.promises.lstat(target).catch(() => null);
+  if (!info || info.isDirectory()) continue;
+  await fs.promises.unlink(target).catch(() => {});
+  let dir = path.dirname(target);
+  while (dir !== root && inRoot(root, dir)) {
+   if (path.basename(dir) === '.git') break;
+   const done = await fs.promises.rmdir(dir).then(() => true).catch(() => false);
+   if (!done) break;
+   dir = path.dirname(dir);
+  }
+ }
 }
 
 // The folder back as it stood at the checkpoint: its files, its staging and its untracked files, and no files made
@@ -159,15 +201,15 @@ async function restore(folder, chatId, at) {
  if (!commit.ok) return commit;
  const touched = await changes(folder, commit.sha);
  if (!touched.ok) return touched;
- if (!touched.files.length) return { ok: true, count: 0, safety: '' };
+ const count = touched.files.length + (touched.files.length ? 0 : touched.index ? 1 : 0);
+ if (!count) return { ok: true, count: 0, safety: '' };
  const safety = await snap(folder, chat, `safety-${Date.now()}`);
  if (!safety.ok) return { ok: false, reason: safety.reason || 'git' };
- const back = await run(folder, ['read-tree', '--reset', '-u', commit.sha]);
- if (back.code !== 0) return { ok: false, reason: 'git' };
- // What is untracked now was made after the checkpoint (or was ignored, which clean leaves alone). The files that were
- // untracked at the checkpoint are in its tree, so they are tracked now and stay.
- const clean = await run(folder, ['clean', '-fdq']);
- if (clean.code !== 0) return { ok: false, reason: 'git' };
+ if (touched.files.length) {
+  await removeAdded(folder, found.root, touched.added);
+  const back = await run(folder, ['read-tree', '--reset', '-u', commit.sha]);
+  if (back.code !== 0) return { ok: false, reason: 'git' };
+ }
  const body = await run(folder, ['log', '-1', '--format=%B', commit.sha]);
  const saved = body.code === 0 ? blobOf(body.out) : '';
  if (saved === 'none') await fs.promises.unlink(path.join(dir, 'index')).catch(() => {});
@@ -178,7 +220,7 @@ async function restore(folder, chatId, at) {
    await fs.promises.writeFile(temp, blob.out).then(() => fs.promises.rename(temp, path.join(dir, 'index'))).catch(() => fs.promises.unlink(temp).catch(() => {}));
   }
  }
- return { ok: true, count: touched.files.length, safety: safety.ref };
+ return { ok: true, count, safety: safety.ref };
 }
 
 // Whether a chat has checkpoints at all: the marks under its messages are shown only for a chat that has one.

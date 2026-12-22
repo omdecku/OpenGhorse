@@ -124,6 +124,15 @@ async function main() {
  assert.equal((await Checkpoints.restore(dir, 'chat1', '3000')).ok, true);
  assert.equal(read(dir, 'dist/out.js'), 'built');
 
+ // A restored older .gitignore must not let a later cleanup delete a file the preview left out as ignored.
+ assert.equal((await Checkpoints.capture(dir, 'chat1', '3500')).ok, true);
+ write(dir, '.gitignore', 'dist/\nprivate.txt\n');
+ write(dir, 'private.txt', 'local only');
+ assert.equal((await Checkpoints.preview(dir, 'chat1', '3500')).files.includes('private.txt'), false);
+ assert.equal((await Checkpoints.restore(dir, 'chat1', '3500')).ok, true);
+ assert.equal(read(dir, 'private.txt'), 'local only');
+ assert.equal(read(dir, '.gitignore').replace(/\r\n/g, '\n'), 'dist/\n');
+
  // A renamed file comes back by its old name, and the new name goes.
  assert.equal((await Checkpoints.capture(dir, 'chat1', '4000')).ok, true);
  git(dir, 'mv', 'a.txt', 'b.txt');
@@ -160,6 +169,28 @@ async function main() {
  assert.equal(gone(partly, 'b.txt'), true);
  assert.equal(status(partly), 'MM a.txt');
  assert.equal(git(partly, 'show', ':a.txt'), 'staged by the user');
+
+ // A checkpoint records staging too: when only the index changed, the preview says so and the restore puts it back.
+ const staged = repo({ 's.txt': 'one' });
+ git(staged, 'add', '-A');
+ git(staged, 'commit', '-qm', 'init');
+ write(staged, 's.txt', 'two!');
+ assert.equal((await Checkpoints.capture(staged, 'chat1', '7')).ok, true);
+ git(staged, 'add', 's.txt');
+ assert.equal(status(staged), 'M  s.txt');
+ const stagedView = await Checkpoints.preview(staged, 'chat1', '7');
+ assert.equal(stagedView.ok, true);
+ assert.equal(stagedView.count, 1);
+ assert.deepEqual(stagedView.files, ['.git/index']);
+ assert.equal((await Checkpoints.restore(staged, 'chat1', '7')).count, 1);
+ assert.equal(read(staged, 's.txt'), 'two!');
+ assert.equal(status(staged), 'M s.txt');
+ git(staged, 'add', 's.txt');
+ assert.equal((await Checkpoints.capture(staged, 'chat1', '8')).ok, true);
+ git(staged, 'reset', '-q', 's.txt');
+ assert.equal(status(staged), 'M s.txt');
+ assert.equal((await Checkpoints.restore(staged, 'chat1', '8')).count, 1);
+ assert.equal(status(staged), 'M  s.txt');
 
  // A folder another git command is writing to is left alone until it is done.
  fs.writeFileSync(path.join(partly, '.git', 'index.lock'), '');
