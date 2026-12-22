@@ -3,14 +3,23 @@
 **A personal, community build of [OpenGhost](https://github.com/ANDRETRIPOL/OpenGhost)** — OpenGhost 1.6.2 plus a curated set of extra features, fixes and quality-of-life changes from our pull requests.
 
 [![Download Windows installer](https://img.shields.io/badge/Download-OpenGhorse%201.6.2%20for%20Windows-2f6fed?logo=windows&logoColor=white)](https://github.com/omdecku/OpenGhorse/releases/download/v1.6.2/OpenGhorse-1.6.2-Setup.exe)
+[![Download Linux archive](https://img.shields.io/badge/Download-OpenGhorse%201.6.2%20for%20Linux-f6a800?logo=linux&logoColor=white)](https://github.com/omdecku/OpenGhorse/releases/download/v1.6.2/OpenGhorse-1.6.2-linux.tar.gz)
 [![Releases](https://img.shields.io/badge/Releases-OpenGhorse-171717)](https://github.com/omdecku/OpenGhorse/releases)
 [![Upstream](https://img.shields.io/badge/Upstream-ANDRETRIPOL%2FOpenGhost-171717)](https://github.com/ANDRETRIPOL/OpenGhost)
+
+**v1.6.2**
+
+[Windows version 1.6.2](https://github.com/omdecku/OpenGhorse/releases/download/v1.6.2/OpenGhorse-1.6.2-Setup.exe)
+
+[Linux version 1.6.2](https://github.com/omdecku/OpenGhorse/releases/download/v1.6.2/OpenGhorse-1.6.2-linux.tar.gz)
 
 ![OpenGhost explaining AI training with diagrams in the chat](images/readme-visualization.png)
 
 OpenGhorse is the `main` branch of this fork: a single ready-to-use build on top of OpenGhost v1.6.2. It is **not affiliated with or endorsed by the OpenGhost author**; OpenGhost itself lives at [ANDRETRIPOL/OpenGhost](https://github.com/ANDRETRIPOL/OpenGhost) and is MIT licensed. The fork keeps the original license and adds the changes listed below. Everything that makes OpenGhost great — its agent loop, drawings, browser, connectors, plugins, MCP, routines, memory and themes — is still there.
 
-## Download and install (Windows)
+## Download and install
+
+### Windows
 
 1. Download **OpenGhorse-1.6.2-Setup.exe** from [Releases](https://github.com/omdecku/OpenGhorse/releases) (direct link: [OpenGhorse-1.6.2-Setup.exe](https://github.com/omdecku/OpenGhorse/releases/download/v1.6.2/OpenGhorse-1.6.2-Setup.exe)).
 2. Run the installer. It is a one-click per-user install: it installs into `%LOCALAPPDATA%\Programs\openghost`, creates the desktop and Start-menu shortcuts and launches the app.
@@ -19,11 +28,23 @@ OpenGhorse is the `main` branch of this fork: a single ready-to-use build on top
 
 System requirements: Windows 10 or 11 x64.
 
+### Linux
+
+1. Download **OpenGhorse-1.6.2-linux.tar.gz** from [Releases](https://github.com/omdecku/OpenGhorse/releases) (direct link: [OpenGhorse-1.6.2-linux.tar.gz](https://github.com/omdecku/OpenGhorse/releases/download/v1.6.2/OpenGhorse-1.6.2-linux.tar.gz)).
+2. Extract the archive and start the included `openghost` executable:
+
+```bash
+tar -xzf OpenGhorse-1.6.2-linux.tar.gz
+# enter the extracted folder and run its openghost executable
+```
+
+There is no system installer for Linux: the archive is the application folder itself. The same app id and profile folder as OpenGhost 1.6.2 are used, so existing OpenGhost 1.6.2 data stays available.
+
 ### Updates
 
-The in-app updater in OpenGhorse checks the **releases of this fork** (`omdecku/OpenGhorse`), not the upstream repository, so an upstream update will not replace this build. New personal builds are published on the [Releases](https://github.com/omdecku/OpenGhorse/releases) page; install a newer `OpenGhorse-<version>-Setup.exe` the same way. If you prefer automatic updates, publish matching releases with numeric `v<major>.<minor>.<patch>` tags on this fork.
+The in-app updater in OpenGhorse checks the **releases of this fork** (`omdecku/OpenGhorse`), not the upstream repository, so an upstream update will not replace this build. New personal builds are published on the [Releases](https://github.com/omdecku/OpenGhorse/releases) page; install a newer package for your platform (`OpenGhorse-<version>-Setup.exe` on Windows, `OpenGhorse-<version>-linux.tar.gz` on Linux) the same way. If you prefer automatic updates, publish matching releases with numeric `v<major>.<minor>.<patch>` tags on this fork.
 
-To update manually, download the latest installer from Releases and run it over the current installation.
+To update manually, download the latest package for your platform from Releases and replace the current installation.
 
 ## What's in this build
 
