@@ -92,10 +92,6 @@ OpenGhorse is the same desktop app as OpenGhost: nothing is sent anywhere until 
 - Thanks to everyone whose ideas, bug reports and pull requests shaped the extra features in this fork, including the upstream contributors and reviewers listed in the upstream README.
 - This fork is maintained by [@omdecku](https://github.com/omdecku). It is a personal build and is not affiliated with the OpenGhost author. Upstream's own [README](https://github.com/ANDRETRIPOL/OpenGhost#readme) remains the primary description of what OpenGhost is and does.
 
-## Building on OpenGhost
-
-If you publish another fork or build, please make clear that it is not the original OpenGhost and not affiliated with its author. Please keep the MIT license and credit upstream.
-
 ## License
 
 [MIT](LICENSE) — same license as OpenGhost. Copyright (c) 2026 Andrew and OpenGhost contributors.
