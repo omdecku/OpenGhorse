@@ -153,18 +153,30 @@ class PhotoViewer {
   this.frame.after(this.img);
   this.place(this.img, index);
   this.say();
+  this.img.focus({ preventScroll: true });
   // The sidebar steps back with the chat (see .is-viewing in the styles).
   document.documentElement.classList.add('is-viewing');
   this.fly();
  }
 
  picture(k) {
-  const img = document.createElement('img');
+  const item = this.items[k], img = document.createElement('img');
   img.className = 'viewer-img';
-  img.alt = this.items[k].name || '';
+  img.alt = item.name || I18n.t('viewer.label');
   img.draggable = false;
   img.decoding = 'async';
-  img.src = this.items[k].url;
+  img.tabIndex = 0;
+  img.src = item.url;
+  // The photo menu can enter the existing notes editor only while this photo can really be annotated.
+  const annotate = item.annotate || (this.annotate ? {
+   available: () => this.canAnnotate(),
+   run: () => { this.enterAnnotate(); return this.annotating; },
+  } : null);
+  window.PhotoMenu?.attach(img, {
+   kind: item.kind || 'viewer', url: item.url, name: item.name || '', file: item.file || null,
+   originalFormat: item.originalFormat || '', video: !!item.video, annotate,
+   element: img, anchor: img,
+  });
   this.place(img, k);
   // Until the copy that is already in the stack tells its size, the photo waits to be placed.
   if (!img.complete) img.addEventListener('load', () => this.place(img, k), { once: true });
@@ -275,6 +287,8 @@ class PhotoViewer {
   if (this.closing || this.annotating || k < 0 || k >= this.items.length || k === this.index) return;
   this.draft = null;
   const dir = Math.sign(k - this.index), old = this.img, still = reducedMotion(), frame = this.frame, was = frame.getBoundingClientRect();
+  const keepFocus = document.activeElement === old || document.activeElement === this.dialog;
+  window.PhotoMenu?.changed?.();
   this.index = k;
   this.img = this.picture(k);
   old.after(this.img);
@@ -286,6 +300,7 @@ class PhotoViewer {
   this.slider?.go(k);
   if (this.hidden) this.hide(k);
   this.say();
+  if (keepFocus) this.img.focus({ preventScroll: true });
   if (still) { old.remove(); return; }
   old.animate({ transform: ['none', `translateX(${-dir * 64}px) scale(0.96)`], opacity: [1, 0] }, { ...LEAF, fill: 'forwards' }).finished.then(() => old.remove(), () => old.remove());
   this.img.animate({ transform: [`translateX(${dir * 64}px) scale(0.96)`, 'none'], opacity: [0, 1] }, LEAF);
@@ -751,6 +766,7 @@ class PhotoViewer {
 
  close() {
   if (this.closing) return;
+  window.PhotoMenu?.changed?.();
   if (this.annotating) this.stopNotes(false);
   this.draft = null;
   this.closing = true;
