@@ -138,9 +138,15 @@ const shell = WorkLog.rows([assistant('', [call('b3', 'run_bash', { command: 'ca
 check('Long command output keeps its head and tail and says how much was left', shell[0].result.startsWith('HEAD-MARK') && shell[0].result.endsWith('TAIL-MARK') && shell[0].result.includes('more characters') && shell[0].result.length < 2200, shell[0].result.length);
 const manyCalls = Array.from({ length: 250 }, (_, k) => call(`k${k}`, 'read_file', { path: `f${k}.js` }));
 const capped = WorkLog.rows([assistant('', manyCalls)], '');
-check('At most 200 rows are built for one turn', capped.length === 200);
+check('At most 200 rows are built for one turn and the hidden count is kept', capped.length === 200 && capped.hidden === 50);
 const manySteps = Array.from({ length: 250 }, (_, k) => assistant('', [call(`s${k}`, 'read_file', { path: `g${k}.js` })]));
-check('At most 200 steps are gathered for one turn', WorkLog.collect([{ role: 'assistant', turn: 't9', steps: manySteps }], 't9').length === 200);
+check('Every step of a long turn is gathered so calls pair with results', WorkLog.collect([{ role: 'assistant', turn: 't9', steps: manySteps }], 't9').length === 250);
+const boundarySteps = Array.from({ length: 199 }, (_, k) => assistant('', [call(`q${k}`, 'read_file', { path: `q${k}.js` })]));
+boundarySteps.push(assistant('', [call('last', 'read_file', { path: 'last.txt' })]), result('last', 'LAST-RESULT'));
+const boundary = WorkLog.rows(WorkLog.collect([{ role: 'assistant', turn: 'tb', steps: boundarySteps }], 'tb'), '');
+check('A call at the 200-step boundary still pairs with the result after it', boundary.length === 200 && boundary.at(-1).status === 'ok' && boundary.at(-1).result === 'LAST-RESULT');
+const cappedRoot = WorkLog.build(capped);
+check('The built log shows how many steps were hidden', !!cappedRoot && doc._all(cappedRoot).some(n => n.className.includes('work-log-more') && n.textContent === t('work.moreSteps', { n: 50 })));
 const bigDiff = WorkLog.rows([assistant('', [call('d1', 'edit_file', { path: 'a.txt', old_string: Array.from({ length: 90 }, (_, k) => `old ${k}`).join('\n'), new_string: Array.from({ length: 90 }, (_, k) => `new ${k}`).join('\n') })])], '');
 check('A large edit diff is capped and says how many lines are hidden', bigDiff[0].diff.length <= 80 && bigDiff[0].diffMore > 0, JSON.stringify([bigDiff[0].diff.length, bigDiff[0].diffMore]));
 
@@ -202,7 +208,7 @@ check('The steps show live while the turn works', chat.includes('syncWorkLog(con
 check('Live rows are painted by WorkLog.fill and the live line has its own quiet style', chat.includes('window.WorkLog.fill(state.body, rows, state);') && css.includes('.work-live .work-fold') && css.includes('.work-log-row.is-pending'));
 for (const file of ['i18n.js', 'i18n-fr.js', 'i18n-it.js', 'i18n-pt.js', 'i18n-ru.js', 'i18n-uk.js', 'i18n-zh.js']) {
  const src = read(file);
- check(`${file} carries the work log words`, ['work.steps', 'work.thinking', 'work.args', 'work.result.ok', 'work.result.error', 'work.more', 'work.moreLines'].every(key => src.includes(`'${key}':`)));
+ check(`${file} carries the work log words`, ['work.steps', 'work.thinking', 'work.args', 'work.result.ok', 'work.result.error', 'work.more', 'work.moreLines', 'work.moreSteps'].every(key => src.includes(`'${key}':`)));
 }
 
 console.log(`\n${count} checks passed`);

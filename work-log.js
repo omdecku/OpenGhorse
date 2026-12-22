@@ -79,14 +79,14 @@ function editRows(args) {
 
 const failed = output => /^Error\b/.test(output) || /^Exit code (?!0\b)/.test(output);
 
-// The steps of one turn, in the order the model made them, from every assistant part that carries its id.
+// The steps of one turn, in the order the model made them, from every assistant part that carries its id. The whole
+// turn is gathered so a call at the end is paired with its result before the display limit is applied.
 function collect(messages, turnId) {
  const out = [];
  if (turnId == null || !Array.isArray(messages)) return out;
  for (const entry of messages) {
   if (entry?.role !== 'assistant' || entry.turn !== turnId || !Array.isArray(entry.steps)) continue;
   for (const step of entry.steps) {
-   if (out.length >= MOST.steps) return out;
    if (step && typeof step === 'object') out.push(step);
   }
  }
@@ -121,7 +121,9 @@ function rows(steps, cwd = '') {
    });
   }
  }
- return out.slice(0, MOST.steps);
+ const shown = out.slice(0, MOST.steps);
+ if (out.length > shown.length) Object.defineProperty(shown, 'hidden', { value: out.length - shown.length });
+ return shown;
 }
 
 function el(tag, cls, text) {
@@ -201,12 +203,13 @@ const dataOf = list => Array.isArray(list) ? list.filter(row => row && (row.kind
 
 // Paints the rows of a live list into `body`, keeping the rows the user opened open across updates (`state.opened`).
 function fill(body, list, state = {}) {
- const data = dataOf(list), opened = state.opened || (state.opened = new Set());
+ const data = dataOf(list), hidden = Math.max(0, Number(list?.hidden) || 0), opened = state.opened || (state.opened = new Set());
  body.textContent = '';
  data.forEach((row, k) => {
   const key = row.kind === 'tool' && row.id ? `t:${row.id}` : `${k}:${row.kind}`;
   body.append(row.kind === 'think' ? thinkRow(row, key, opened) : toolRow(row, key, opened));
  });
+ if (hidden > 0) body.append(el('div', 'work-log-label work-log-more', I18n.t('work.moreSteps', { n: hidden })));
  return data.length;
 }
 
@@ -217,7 +220,7 @@ function build(list) {
  const root = el('div', 'work-log');
  root.append(el('div', 'work-log-head', I18n.t('work.steps', { n: data.length })));
  const body = el('div', 'work-log-list');
- fill(body, data);
+ fill(body, list);
  root.append(body);
  return root;
 }

@@ -1188,6 +1188,7 @@
  'work.result.error': 'Échec',
  'work.more': '… {n} caractères de plus',
  'work.moreLines': '… {n} lignes de plus',
+ 'work.moreSteps': '… {n} étapes de plus',
  'queued.now': 'Envoyer maintenant : l’agent le lit tout de suite',
  'queued.nowLabel': 'Envoyer maintenant',
  'queued.remove': 'Annuler : le texte revient dans le champ',

@@ -1191,6 +1191,7 @@ const STRINGS = {
   'work.result.error': 'Failed',
   'work.more': '… {n} more characters',
   'work.moreLines': '… {n} more lines',
+  'work.moreSteps': '… {n} more steps',
   'queued.now': 'Send now: the agent reads it at once',
   'queued.nowLabel': 'Send now',
   'queued.remove': 'Cancel: the words go back to the field',

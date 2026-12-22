@@ -1191,6 +1191,7 @@
  'work.result.error': '失败',
  'work.more': '… 另有 {n} 个字符',
  'work.moreLines': '… 另有 {n} 行',
+ 'work.moreSteps': '… 另有 {n} 个步骤',
  'queued.now': '立即发送：智能体会马上读取',
  'queued.nowLabel': '立即发送',
  'queued.remove': '取消：内容将退回输入框',
