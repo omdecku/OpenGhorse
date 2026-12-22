@@ -42,18 +42,16 @@ class AddMenu {
  // The chat's own items show once it has a message; while a reply is being written they wait, and say so.
  sync() {
   if (!this.chat) return;
-  const ag = !!this.chat.isAntigravity?.(this.chat.active);
   const chatted = this.chat.canStats || this.chat.busy && this.chat.activeId, busy = this.chat.busy;
   this.dock.set('compact', {
-   hidden: ag || !chatted,
+   hidden: !chatted,
    disabled: busy || !this.chat.canCompact,
    hint: busy ? I18n.t('add.wait') : this.chat.canCompact ? I18n.t('add.compact.hint', { n: Math.round(this.chat.fill * 100) }) : I18n.t('add.compact.done'),
   });
-  this.dock.set('stats', { hidden: ag || !chatted, disabled: busy, hint: I18n.t(busy ? 'add.wait' : 'add.stats.hint') });
+  this.dock.set('stats', { hidden: !chatted, disabled: busy, hint: I18n.t(busy ? 'add.wait' : 'add.stats.hint') });
  }
 
  choose(id, from) {
-  if (this.chat?.isAntigravity?.(this.chat.active)) return;
   if (id === 'photos' || id === 'files') { this.attachments.pick(id); return; }
   this.input?.focus({ preventScroll: true });
   if (id === 'compact') this.chat.compactNow();

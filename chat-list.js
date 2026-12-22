@@ -163,7 +163,6 @@ class ChatList {
    scroller: root.querySelector('.chats-scroll') || root,
    items: id => this.menuItems(id),
    act: (name, id, row, from) => {
-    if (this.library.chat?.(id)?.runtime === 'antigravity' && (name === 'fork' || name === 'permissions')) return;
     if (name === 'rename') this.rename(id);
     else if (name === 'split') this.onSplit?.(id);
     else if (name === 'fork') this.onFork?.(id);
@@ -212,10 +211,9 @@ class ChatList {
   const item = this.rows.get(id);
   if (!item) return null;
   const plain = this.workspace === 'chat' || this.library.chat?.(id)?.kind === 'chat';
-  const ag = this.library.chat?.(id)?.runtime === 'antigravity';
   const modeOf = () => this.chat.modeOf?.({ record: this.library.chat?.(id) }) || this.chat.settings?.mode;
   let resetMode = '';
-  if (!plain && !ag && !this.library.isLocked(id)) {
+  if (!plain && !this.library.isLocked(id)) {
    const mode = modeOf();
    if (mode === 'ask' && this.library.resetPermissions && this.library.permissions) {
     try { if ((await this.library.permissions(id)).length) resetMode = 'ask'; } catch {}
@@ -231,7 +229,7 @@ class ChatList {
   return [
    { name: 'rename', label: I18n.t('chat.rename'), icon: Glyphs.pencil, disabled: item.rename.disabled },
    ...(this.onSplit && this.chat.activeId !== id && !this.chat.workspace?.viewOfId(id) ? [{ name: 'split', label: I18n.t('split.open'), icon: Glyphs.split, disabled: this.chat.workspace && !this.chat.workspace.canFit() }] : []),
-   ...(this.onFork && !ag ? [{ name: 'fork', label: I18n.t('chat.fork'), icon: Glyphs.fork, disabled: this.library.isLocked(id) }] : []),
+   ...(this.onFork ? [{ name: 'fork', label: I18n.t('chat.fork'), icon: Glyphs.fork, disabled: this.library.isLocked(id) }] : []),
    ...(this.onExport ? [{ name: 'export', label: I18n.t('chat.export'), icon: Glyphs.file, disabled: this.library.isLocked(id) }] : []),
    { name: 'lock', label: item.lock.getAttribute('aria-label') || I18n.t('chat.lock'), icon: Glyphs.padlock, disabled: item.lock.disabled },
    ...(reset ? [{ name: 'permissions', label: I18n.t('approve.reset'), icon: Glyphs.shield }] : []),
@@ -305,14 +303,7 @@ class ChatList {
   // A fork wears a branch.
   const branch = element('span', 'chat-fork');
   branch.innerHTML = Glyphs.fork;
-  // An Antigravity chat wears a small external-runtime mark; its tools and limits are its own, not OpenGhost's.
-  const runtime = element('span', 'chat-runtime');
-  runtime.textContent = 'A';
-  runtime.setAttribute('role', 'img');
-  runtime.setAttribute('aria-label', I18n.t('ag.name'));
-  runtime.title = I18n.t('ag.name');
-  runtime.hidden = true;
-  mark.append(element('span', 'chat-dot'), bolt, guard, clock, branch, runtime);
+  mark.append(element('span', 'chat-dot'), bolt, guard, clock, branch);
   // Two lines: the title, and under it the time and the start of the chat's last message; at the end its latest
   // picture, small, which gives way to the buttons under the pointer (chat-preview.js works them out).
   const body = element('span', 'chat-body');
@@ -344,7 +335,7 @@ class ChatList {
   body.append(title, line);
   meta.append(photo, actions);
   row.append(mark, body, meta);
-  return { row, mark, title, time, said, photo, runtime, shown: null, rename, split, lock, pin, remove, ghost: null, pinned: null, guarded: null, locked: null, veil: 0, confirm: false, timer: 0, editing: null };
+  return { row, mark, title, time, said, photo, shown: null, rename, split, lock, pin, remove, ghost: null, pinned: null, guarded: null, locked: null, veil: 0, confirm: false, timer: 0, editing: null };
  }
 
  paint(item, chat) {
@@ -368,8 +359,6 @@ class ChatList {
   item.row.classList.toggle('is-fork-1', depth === 1);
   item.row.classList.toggle('is-fork-2', depth >= 2);
   item.row.classList.toggle('is-unread', !active && this.chat.isUnread(chat.id));
-  item.row.classList.toggle('is-antigravity', chat.runtime === 'antigravity');
-  item.runtime.hidden = chat.runtime !== 'antigravity';
   if (active) item.row.setAttribute('aria-current', 'page');
   else item.row.removeAttribute('aria-current');
   if (item.pinned !== chat.pinned) {

@@ -1680,7 +1680,7 @@ class Chat {
  // The chat on screen saves down to `value` tokens (0: not at all), and new chats will too.
  setEconomy(value) {
   const conv = this.active, size = Math.max(0, Math.round(Number(value) || 0));
-  if (!conv || conv.locked || this.isAntigravity(conv) || !Number.isFinite(Number(value))) return false;
+  if (!conv || conv.locked || !Number.isFinite(Number(value))) return false;
   window.Economy?.set(size);
   if (this.economyOf(conv) === size && !this.ghostOf(conv)) return true;
   if (conv.record) this.library.update(conv.id, { economy: size, ghost: 0 });
