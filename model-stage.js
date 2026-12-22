@@ -1386,7 +1386,7 @@ class ModelStage {
    return;
   }
   if (this.pickMode === 'replace' && this.targetSlot) {
-   this.chat.replaceModelSlot?.(this.targetSlot, id);
+   this.chat.replaceModelSlot?.(this.targetSlot, id, effort);
    this.close();
    return;
   }
@@ -1394,7 +1394,7 @@ class ModelStage {
    const done = this.secondPick;
    this.secondPick = null;
    this.close();
-   done?.(id);
+   done?.(id, effort);
    return;
   }
   if (id === this.chat.model) {
