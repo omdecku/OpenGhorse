@@ -28357,109 +28357,25 @@ html:root[data-theme="light"] .notepad.glass-lens {
   color: var(--fg-secondary);
 }
 
-/* Settings → Providers: a provider card distinguishes the external runtime from the Gemini API key entry. */
-.ag-runtime-card {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 0 0 14px;
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: rgba(var(--fg-rgb), 0.035);
-  box-shadow: inset 0 0 0 1px rgba(var(--fg-rgb), 0.08);
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.ag-runtime-card[hidden] {
+/* Settings → Google Gemini: Antigravity is an ordinary provider row inside the Gemini page; the row is hidden when
+   the preload bridge that reports the CLI is absent. */
+.provider .settings-row[hidden] {
   display: none;
 }
 
-.ag-runtime-info {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.ag-runtime-title {
-  display: flex;
+.provider [data-ag-runtime] .settings-account-row {
   flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  color: var(--fg-primary);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
+  justify-content: flex-end;
 }
 
-.ag-runtime-mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
-  background: rgba(var(--fg-rgb), 0.09);
-  color: var(--fg-primary);
-  font-size: 11.5px;
-  font-weight: 650;
-}
-
-.ag-runtime-kind {
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(var(--fg-rgb), 0.08);
-  color: var(--fg-secondary);
-  font-size: 11px;
-  font-weight: 500;
-}
-
-.ag-runtime-hint,
-.ag-runtime-plan {
-  margin: 5px 0 0;
-  color: var(--fg-secondary);
-  font-size: 12.5px;
-  line-height: 17px;
-}
-
-.ag-runtime-plan {
-  color: rgba(var(--fg-rgb), 0.48);
-}
-
-.ag-runtime-control {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-}
-
-.ag-runtime-status {
-  min-height: 0;
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 17px;
+.provider [data-ag-runtime] .ag-runtime-state {
+  max-width: 100%;
+  white-space: normal;
   text-align: right;
 }
 
-.ag-runtime-status[data-tone=""] {
-  color: rgb(var(--success-rgb));
-}
-
-.ag-runtime-status[data-tone="error"] {
+.ag-runtime-state[data-tone="error"] {
   color: rgb(var(--danger-rgb));
-}
-
-@media (max-width: 720px) {
-  .ag-runtime-card {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .ag-runtime-control {
-    align-items: flex-start;
-  }
-  .ag-runtime-status {
-    text-align: left;
-  }
 }
 
 /* Sidebar: an Antigravity chat wears a small "A" in the dot's place, so its runtime is distinct from OpenGhost chats. */

@@ -39,8 +39,12 @@ function check(name, pass) {
 const fileUrl = rel => pathToFileURL(path.join(root, rel)).href;
 const scripts = [
  'i18n-it.js', 'i18n-fr.js', 'i18n-pt.js', 'i18n-ru.js', 'i18n-uk.js', 'i18n-zh.js', 'i18n.js',
- 'glyphs.js', 'chat-lock.js', 'library.js', 'row-menu.js', 'chat-list.js', 'antigravity.js', 'approval-card.js',
+ 'glyphs.js', 'provider-marks.js', 'chat-lock.js', 'library.js', 'row-menu.js', 'chat-list.js', 'settings.js', 'antigravity.js', 'approval-card.js',
 ];
+const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const settingsStart = indexHtml.indexOf('<dialog class="settings"');
+const settingsEnd = indexHtml.indexOf('</dialog>', settingsStart) + '</dialog>'.length;
+const settingsDialog = indexHtml.slice(settingsStart, settingsEnd).replace('<dialog class="settings"', '<dialog class="settings" id="settings-dialog"');
 const fixture = path.join(output, 'fixture.html');
 const tinyImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2iQAAAAASUVORK5CYII=';
 fs.writeFileSync(fixture, `<!doctype html><html lang="en" data-theme="dark"><head><meta charset="utf-8">
@@ -49,9 +53,6 @@ fs.writeFileSync(fixture, `<!doctype html><html lang="en" data-theme="dark"><hea
 <style>
 html, body { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--app-bg); }
-.ag-fixture-settings { position: fixed; inset: 0; z-index: 50; display: none; padding: 40px; background: var(--app-bg); overflow: auto; }
-.ag-fixture-settings.is-shown { display: block; }
-.ag-fixture-settings .ag-fixture-sheet { max-width: 760px; margin: 0 auto; padding: 24px; border-radius: 20px; background: var(--composer-bg); }
 .composer-model, .composer-effort { display: inline-flex; align-items: center; height: 34px; padding: 0 10px; border-radius: 999px; background: rgba(var(--fg-rgb), 0.08); color: var(--fg-primary); font-size: 12px; }
 .plan-island, .helper-island { height: 26px; width: 120px; border-radius: 999px; background: rgba(var(--fg-rgb), 0.08); }
 .message-fork, .message-second { width: 20px; height: 20px; }
@@ -101,26 +102,13 @@ body { background: var(--app-bg); }
   </div>
  </main>
 </div>
-<div class="ag-fixture-settings" id="settings-fixture">
- <div class="ag-fixture-sheet">
-  <section class="ag-runtime-card" data-ag-runtime aria-labelledby="ag-runtime-title">
-   <div class="ag-runtime-info">
-    <div class="ag-runtime-title"><span class="ag-runtime-mark" aria-hidden="true">A</span><span id="ag-runtime-title" data-ag-text="ag.settings.name"></span><span class="ag-runtime-kind" data-ag-text="ag.settings.kind"></span></div>
-    <p class="ag-runtime-hint" data-ag-text="ag.settings.hint"></p>
-    <p class="ag-runtime-plan" data-ag-text="ag.settings.plan"></p>
-   </div>
-   <div class="ag-runtime-control">
-    <p class="settings-status ag-runtime-status" role="status" id="settings-status"></p>
-    <button type="button" class="settings-button" data-ag-runtime-recheck data-ag-text="ag.settings.recheck"></button>
-   </div>
-  </section>
-  <section class="provider" style="margin-top:20px"><div class="provider-head"><span class="provider-name" data-ag-text="ag.settings.gemini"></span></div><p class="settings-status" data-ag-text="settings.gemini.note"></p></section>
- </div>
-</div>
+${settingsDialog}
 ${scripts.map(file => `<script src="${fileUrl(file)}"></script>`).join('\n')}
 <script>
-window.openghost = { desktop: true };
+window.agInstalled = true;
+window.openghost = { desktop: true, copilot: {}, antigravity: { status: async () => ({ installed: window.agInstalled }) } };
 window.workspaceMode = { mode: 'ghost', isChat: false };
+window.Providers = { NEED: 1, models: async () => [], account: async () => ({}), isCustom: provider => provider === 'custom' || /^custom-[a-z0-9_-]{1,32}$/.test(String(provider || '')) };
 window.fixture = {
   on: false,
   isDraft: true,
@@ -224,10 +212,26 @@ window.hideCard = function () {
   document.querySelector('#composer .approvals')?.remove();
   document.querySelector('#composer').classList.remove('is-approving');
 };
-window.settingsCard = function (installed) {
-  const node = document.querySelector('#settings-status');
-  node.textContent = I18n.t(installed ? 'ag.settings.install' : 'ag.settings.missing');
-  node.dataset.tone = installed ? '' : 'error';
+window.openDialog = async function () {
+  const dialog = document.querySelector('#settings-dialog');
+  if (!dialog.open) dialog.showModal();
+  window.appSettings = new window.Settings(dialog);
+  appSettings.page('providers', true);
+  await appSettings.syncAntigravityRuntime();
+  return null;
+};
+window.rebuildSettings = async function () {
+  appSettings.service('', true);
+  appSettings.build();
+  appSettings.page('providers', true);
+  await appSettings.syncAntigravityRuntime();
+  appSettings.service('gemini', true);
+  return null;
+};
+window.showGemini = function () {
+  appSettings.service('', true);
+  appSettings.page('providers', true);
+  appSettings.service('gemini', true);
 };
 window.initList = async function () {
   const records = [
@@ -298,7 +302,7 @@ app.whenReady().then(async () => {
   await pause(80);
  };
  const setSize = async (width, height = 820) => { win.setSize(width, height); await pause(200); };
- const language = async lang => { await js(`I18n.set(${JSON.stringify(lang)})`); await js(`applyState();renderThread();window.settingsCard?.(true)`); await pause(40); };
+ const language = async lang => { await js(`I18n.set(${JSON.stringify(lang)})`); await js(`applyState();renderThread()`); await pause(40); };
  const setTheme = async theme => { await js(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`); await pause(60); };
  const overflowFree = () => js(`(()=>{const page=document.documentElement;const main=document.querySelector('#main').getBoundingClientRect();return page.scrollWidth<=innerWidth+1&&main.left>=0&&main.right<=innerWidth+1})()`);
 
@@ -392,8 +396,8 @@ app.whenReady().then(async () => {
   await language(lang);
   for (const theme of ['light', 'dark']) {
    await setTheme(theme);
-   const ok = await overflowFree() && await js(`(()=>{const o=document.querySelector('.ag-offer').getBoundingClientRect(),m=document.querySelector('#main').getBoundingClientRect();const s=document.querySelector('.ag-status'),t=document.querySelector('.ag-status-text');const card=document.querySelector('.ag-runtime-card');return s.scrollWidth<=s.clientWidth+1&&card.scrollWidth<=card.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1})()`);
-   check(`${lang}/${theme}: status, offer and settings card fit without horizontal overflow`, ok);
+   const ok = await overflowFree() && await js(`(()=>{const s=document.querySelector('.ag-status'),t=document.querySelector('.ag-status-text');return s.scrollWidth<=s.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1})()`);
+   check(`${lang}/${theme}: status, offer and Antigravity chat fit without horizontal overflow`, ok);
    if (lang === 'en' && theme === 'light') await shot(`08-error-en-light`, '#main');
    if (lang === 'ru' && theme === 'dark') await shot(`09-error-ru-dark`, '#main');
   }
@@ -401,19 +405,34 @@ app.whenReady().then(async () => {
  check('All Antigravity wording is translated in Russian and Chinese', await js(`(async()=>{I18n.set('ru');const ru=I18n.t('ag.name')!==I18n.t('ag.status.ready');I18n.set('zh');const zh=I18n.t('ag.offer.hint')!==I18n.t('ag.name');return ru&&zh})()`));
  await language('en');
 
- // ---- 5. Settings runtime card: installed / missing / narrow ------------------------------------------------
- await js(`document.querySelector('#app').style.display='none';document.querySelector('#settings-fixture').classList.add('is-shown');settingsCard(true);applyText();`);
- await setTheme('light'); await settle();
- check('Settings shows the external runtime card separately from the Gemini API key entry', await js(`(()=>{const c=document.querySelector('.ag-runtime-card'),status=document.querySelector('#settings-status');return getComputedStyle(c).display==='flex'&&status.textContent===I18n.t('ag.settings.install')&&status.dataset.tone===''&&document.querySelector('[data-ag-text="ag.settings.gemini"]').textContent===I18n.t('ag.settings.gemini')})()`));
- await shot('10-settings-light-installed');
- await js(`settingsCard(false)`); await setTheme('dark'); await settle();
- check('Missing CLI state uses the danger tone and readable text', await js(`(()=>{const s=document.querySelector('#settings-status'),c=getComputedStyle(s);return s.textContent===I18n.t('ag.settings.missing')&&s.dataset.tone==='error'&&c.color!==getComputedStyle(document.querySelector('.ag-runtime-hint')).color})()`));
- await shot('11-settings-dark-missing');
- await setSize(520, 820); await setTheme('light'); await settle();
- check('Narrow settings stacks the runtime card vertically without overflow', await js(`(()=>{const c=document.querySelector('.ag-runtime-card'),r=c.getBoundingClientRect();return getComputedStyle(c).flexDirection==='column'&&c.scrollWidth<=c.clientWidth+1&&r.right<=innerWidth+1})()`));
- await shot('12-settings-narrow');
+ // ---- 5. Real Settings → Providers: Gemini cell and native Antigravity row inside the Google Gemini page ----
+ await setTheme('light');
+ await js(`openDialog()`); await settle();
+ check('Providers grid stays the usual grid and Gemini names both variations', await js(`(()=>{const cells=[...document.querySelectorAll('.provider-grid .provider-cell')];const gem=document.querySelector('.provider-cell[data-open="gemini"]');return cells.length>=12&&!document.querySelector('.ag-runtime-card')&&!document.querySelector('.settings-providers > .settings-row')&&gem&&gem.querySelector('.provider-cell-sub').textContent.includes('Antigravity')})()`));
+ await shot('settings-01-grid-light');
+ await js(`showGemini()`); await settle();
+ check('Google Gemini page holds API key row and Antigravity as a normal provider row', await js(`(()=>{const sec=document.querySelector('.provider[data-provider="gemini"]');const rows=[...sec.querySelectorAll(':scope > .settings-row')];const keyrow=rows.find(r=>r.querySelector('.settings-key[data-provider="gemini"]'));const row=rows.find(r=>r.dataset.agRuntime!==undefined);if(!sec||sec.hidden||rows.length!==2||!keyrow||!row)return false;const button=row.querySelector('.settings-button[data-ag-runtime-recheck]');const status=row.querySelector('.settings-account-who.ag-runtime-state');return row.classList.contains('settings-row')&&row.querySelector('.settings-account-row')&&button&&status&&status.textContent===I18n.t('ag.settings.install')&&status.dataset.tone===''&&row.scrollWidth<=row.clientWidth+1&&getComputedStyle(button).display!=='none'})()`));
+ check('The Antigravity row uses the same native typography and status styles as account rows', await js(`(()=>{const row=document.querySelector('.provider[data-provider="gemini"] [data-ag-runtime]');const label=row.querySelector('.settings-label'),hint=row.querySelector('.settings-hint'),status=row.querySelector('.ag-runtime-state'),button=row.querySelector('.settings-button');const account=getComputedStyle(document.querySelector('[data-account="chatgpt"] .settings-button'));return getComputedStyle(label).fontWeight===getComputedStyle(document.querySelector('.provider[data-provider="gemini"] .settings-label')).fontWeight&&getComputedStyle(hint).fontSize==='13px'&&getComputedStyle(status).fontSize==='13px'&&getComputedStyle(button).borderRadius===account.borderRadius})()`));
+ await shot('settings-02-gemini-light-installed');
+ await js(`window.agInstalled=false;appSettings.syncAntigravityRuntime()`); await setTheme('dark'); await settle();
+ check('Missing CLI shows the native danger status on the Antigravity row', await js(`(()=>{const s=document.querySelector('.ag-runtime-state'),c=getComputedStyle(s);const label=document.querySelector('.provider[data-provider="gemini"] .settings-label');return s.textContent===I18n.t('ag.settings.missing')&&s.dataset.tone==='error'&&c.color!==getComputedStyle(label).color})()`));
+ await shot('settings-03-gemini-dark-missing');
+ await js(`window.agInstalled=true`);
+ await click('.provider[data-provider="gemini"] [data-ag-runtime-recheck]');
+ check('The row Check again button refreshes the CLI status in place', await until(`document.querySelector('.provider[data-provider="gemini"] .ag-runtime-state')?.textContent===I18n.t('ag.settings.install')`));
+ await setTheme('light');
+ await setSize(520, 820); await settle();
+ check('Narrow window keeps the Gemini page, Antigravity row and button inside the settings dialog', await js(`(()=>{const d=document.querySelector('#settings-dialog').getBoundingClientRect();const sec=document.querySelector('.provider[data-provider="gemini"]');const row=sec.querySelector('[data-ag-runtime]');const r=row.getBoundingClientRect(),b=row.querySelector('[data-ag-runtime-recheck]').getBoundingClientRect();return row.scrollWidth<=row.clientWidth+1&&r.left>=d.left&&r.right<=d.right+1&&b.right<=r.right+1&&b.left>=r.left})()`));
+ await shot('settings-04-gemini-narrow-light');
  await setSize(1180, 820);
- await js(`document.querySelector('#settings-fixture').classList.remove('is-shown');document.querySelector('#app').style.display='';`);
+ for (const lang of ['en', 'ru', 'it', 'fr', 'pt', 'uk', 'zh']) {
+  await js(`I18n.set(${JSON.stringify(lang)})`);
+  await js(`rebuildSettings()`); await settle();
+  check(`${lang}: Gemini cell and Antigravity row show localized native text without overflow`, await js(`(()=>{const gem=document.querySelector('.provider-cell[data-open="gemini"] .provider-cell-sub');const row=document.querySelector('.provider[data-provider="gemini"] [data-ag-runtime]');const status=row.querySelector('.ag-runtime-state');const btn=row.querySelector('[data-ag-runtime-recheck]');return gem.textContent===I18n.t('settings.sub.gemini')&&row.querySelector('.settings-label').textContent===I18n.t('ag.settings.name')&&status.textContent===I18n.t('ag.settings.install')&&btn.textContent===I18n.t('ag.settings.recheck')&&row.scrollWidth<=row.clientWidth+1})()`));
+  if (lang === 'ru') await shot('settings-05-gemini-ru-light');
+ }
+ await js(`I18n.set('en');document.querySelector('#settings-dialog').close()`); await settle();
+ await setTheme('light');
  await js(`fixture.ag.status='ready';fixture.ag.message='';setFixture({ on: true, isDraft: false });renderThread();`);
 
  // ---- 6. Sidebar chat list: Antigravity mark and hidden fork / permissions reset ---------------------------------

@@ -1014,13 +1014,13 @@ async function main() {
   let statusCalls = 0;
   settingsBox.window.openghost = { antigravity: { status: async () => { statusCalls++; return { installed: true }; } } };
   await settings.syncAntigravityRuntime();
-  check('The Antigravity settings card reports a found official CLI', statusCalls === 1 && settings.agStatus.textContent === 'ag.settings.install' && settings.agStatus.dataset.tone === '');
+  check('The Antigravity settings row reports a found official CLI', statusCalls === 1 && settings.agStatus.textContent === 'ag.settings.install' && settings.agStatus.dataset.tone === '');
   settingsBox.window.openghost = { antigravity: { status: async () => ({ installed: false }) } };
   await settings.syncAntigravityRuntime();
-  check('The Antigravity settings card reports a missing official CLI with error tone', settings.agStatus.textContent === 'ag.settings.missing' && settings.agStatus.dataset.tone === 'error');
+  check('The Antigravity settings row reports a missing official CLI with error tone', settings.agStatus.textContent === 'ag.settings.missing' && settings.agStatus.dataset.tone === 'error');
   settingsBox.window.openghost = {};
   await settings.syncAntigravityRuntime();
-  check('Without the bridge the settings card stays quiet', settings.agStatus.textContent === 'ag.settings.missing');
+  check('Without the bridge the settings row stays quiet', settings.agStatus.textContent === 'ag.settings.missing');
 
   const modelBox = makeContext();
   vm.runInContext(read('model-stage.js'), modelBox, { filename: 'model-stage.js' });
@@ -1069,11 +1069,21 @@ async function main() {
   check('Antigravity turns open assistant parts with external-media blocking and no automatic retry loop', chatSrc.includes('assistantMessage(conv, { noMedia: this.isAntigravity(conv) })') && agBlock.includes('this.antigravity.prompt(conv.id, prompt.text, turnId)') && !/setInterval|endure|Providers\./.test(agBlock));
   check('Antigravity history rows restore ops, plans and thoughts with noMedia', chatSrc.includes("if (entry.role === 'assistant' && (entry.agOps?.length || entry.agPlan?.length || entry.agThought || entry.agError))") && chatSrc.includes('this.restoredMessage(entry, last, later, this.isAntigravity(conv))') && chatSrc.includes("window.Antigravity?.extras?.(entry)"));
   check('NoMedia prevents external image embeds in the shared Markdown renderer', read('markdown.js').includes('noMedia') && read('stream-view.js').includes('noMedia'));
-  check('Antigravity chats hide Ghost-only controls and style every new component', ['.ag-offer', '.ag-status', '.ag-config', '.ag-extras', '.ag-runtime-card', '.chat-runtime', '.main.is-antigravity', 'prefers-reduced-motion'].every(selector => cssSrc.includes(selector)) && cssSrc.includes('.composer-improve'));
+  check('Antigravity chats hide Ghost-only controls and style every new component', ['.ag-offer', '.ag-status', '.ag-config', '.ag-extras', '.ag-runtime-state', '.chat-runtime', '.main.is-antigravity', 'prefers-reduced-motion'].every(selector => cssSrc.includes(selector)) && cssSrc.includes('.composer-improve') && !cssSrc.includes('ag-runtime-card'));
   check('The sidebar list marks Antigravity rows and hides fork/permission reset for them', listSrc.includes('chat-runtime') && listSrc.includes("chat.runtime === 'antigravity'") && listSrc.includes('name === \'fork\' || name === \'permissions\'') && listSrc.includes('onFork && !ag'));
   check('Model stage and add menu guard Antigravity chats directly, not only through CSS', stageSrc.includes('isAntigravity?.') && addSrc.includes('isAntigravity?.'));
   check('Composer sync detects Antigravity, blocks sending when not ready and never suggests', scriptSrc.includes('chat.isAntigravity?.()') && scriptSrc.includes('ag.placeholder') && scriptSrc.includes('suggest: chat.busy && !multiRunning && !antigravity') && scriptSrc.includes('ag-offer [data-ag-start]') && splitSrc.includes('chat.isAntigravity?.()') && splitSrc.includes('ag.placeholder'));
-  check('Settings card defines the missing syncAntigravityRuntime method', read('settings.js').includes('async syncAntigravityRuntime()') && read('settings.js').includes("api.status().catch"));
+  check('Settings defines the syncAntigravityRuntime method and puts Antigravity inside Google Gemini as a native row', (() => {
+  const settingsSrc = read('settings.js');
+  return settingsSrc.includes('async syncAntigravityRuntime()') && settingsSrc.includes('api.status().catch')
+   && settingsSrc.includes("gemini: keyRow('gemini') + antigravityRow()")
+   && settingsSrc.includes('class="settings-row" data-ag-runtime')
+   && settingsSrc.includes('class="settings-account-row"')
+   && settingsSrc.includes('class="settings-account-who ag-runtime-state" role="status"')
+   && settingsSrc.includes('class="settings-button" data-ag-runtime-recheck')
+   && !settingsSrc.includes('ag-runtime-card');
+ })());
+ check('The Gemini provider cell mentions both variations and every locale has the updated subtitle', ['i18n.js', 'i18n-it.js', 'i18n-fr.js', 'i18n-pt.js', 'i18n-ru.js', 'i18n-uk.js', 'i18n-zh.js'].every(file => /'settings\.sub\.gemini': '[^']*Antigravity/.test(read(file))));
   check('The app entry loads the renderer runtime before chat.js', read('index.html').indexOf('antigravity.js') > 0 && read('index.html').indexOf('antigravity.js') < read('index.html').indexOf('chat.js'));
   check('The preload bridge remains narrow and has no spawn or credential surface', (() => {
    const preload = read('desktop/preload.js');
