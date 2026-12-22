@@ -14,7 +14,7 @@ const check = (name, actual, expected) => results.push({ name, pass: JSON.string
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const until = async (test, ms = 3000) => { const end = Date.now() + ms; while (!test() && Date.now() < end) await sleep(5); return test(); };
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-const REPO = 'https://github.com/ANDRETRIPOL/OpenGhost/releases';
+const REPO = 'https://github.com/omdecku/OpenGhorse/releases';
 
 const asset = (name, bytes, extra = {}) => ({ name, size: bytes.length, state: 'uploaded', digest: `sha256:${sha(bytes)}`, browser_download_url: `${REPO}/download/v${extra.version || '9.9.9'}/${name}`, ...extra });
 const release = (version, assets, extra = {}) => ({ tag_name: `v${version}`, draft: false, prerelease: true, html_url: `${REPO}/tag/v${version}`, assets, ...extra });

@@ -19,7 +19,7 @@ const crypto = require('node:crypto');
 const { Readable, Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 
-const REPO = 'ANDRETRIPOL/OpenGhost';
+const REPO = 'omdecku/OpenGhorse';
 // The newest few: the releases are all marked as previews, and GitHub's "latest" leaves previews out.
 const RELEASES = `https://api.github.com/repos/${REPO}/releases?per_page=5`;
 const DOWNLOADS = `https://github.com/${REPO}/releases/download/`;

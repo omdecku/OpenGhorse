@@ -73,14 +73,14 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "OpenGhost",
-      "artifactName": "OpenGhost-${version}-Setup.exe",
+      "artifactName": "OpenGhorse-${version}-Setup.exe",
       "uninstallDisplayName": "OpenGhost"
     },
     "mac": {
       "target": "dmg",
       "icon": "desktop/icon.png",
       "category": "public.app-category.utilities",
-      "artifactName": "OpenGhost-${version}-mac.${ext}",
+      "artifactName": "OpenGhorse-${version}-mac.${ext}",
       "identity": "-",
       "hardenedRuntime": false,
       "extendInfo": {
@@ -96,7 +96,7 @@
       "target": "tar.gz",
       "icon": "desktop/icon.png",
       "category": "Utility",
-      "artifactName": "OpenGhost-${version}-linux.${ext}"
+      "artifactName": "OpenGhorse-${version}-linux.${ext}"
     }
   },
   "dependencies": {
