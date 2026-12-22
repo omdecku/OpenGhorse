@@ -1174,10 +1174,27 @@ class Settings {
    elevenlabs: keyRow('elevenlabs'),
    suno: keyRow('suno') + handRow('suno', 'address', 'https://api.sunoapi.org'),
   };
+  const t = key => escapeHtml(I18n.t(key));
   this.list.innerHTML = `
+   <section class="ag-runtime-card" data-ag-runtime aria-labelledby="ag-runtime-title">
+    <div class="ag-runtime-info">
+     <div class="ag-runtime-title"><span class="ag-runtime-mark" aria-hidden="true">A</span><span id="ag-runtime-title">${t('ag.settings.name')}</span><span class="ag-runtime-kind">${t('ag.settings.kind')}</span></div>
+     <p class="ag-runtime-hint">${t('ag.settings.hint')}</p>
+     <p class="ag-runtime-plan">${t('ag.settings.plan')}</p>
+    </div>
+    <div class="ag-runtime-control">
+     <p class="settings-status ag-runtime-status" role="status"></p>
+     <button type="button" class="settings-button" data-ag-runtime-recheck>${t('ag.settings.recheck')}</button>
+    </div>
+   </section>
    <div class="provider-grid">${SERVICES.map(cell).join('')}</div>
    <button type="button" class="provider-back" hidden>${BACK}<span class="provider-back-word">${escapeHtml(I18n.t('settings.back'))}</span></button>
    ${SERVICES.map(service => section(service, rows[service.id])).join('')}`;
+  this.agBox = this.list.querySelector('[data-ag-runtime]');
+  this.agStatus = this.agBox?.querySelector('.ag-runtime-status') || null;
+  this.agRecheck = this.agBox?.querySelector('[data-ag-runtime-recheck]') || null;
+  if (this.agRecheck) this.agRecheck.addEventListener('click', () => this.syncAntigravityRuntime());
+  if (this.agBox && !window.openghost?.antigravity) this.agBox.hidden = true;
   this.grid = this.list.querySelector('.provider-grid');
   this.back = this.list.querySelector('.provider-back');
   this.customHead = this.list.querySelector('.custom-api-head');
@@ -1403,6 +1420,7 @@ class Settings {
    this.dialog.focus();
    this.syncAccount();
    this.syncCopilot();
+   this.syncAntigravityRuntime();
   }
   // A missing key opens straight on Providers; otherwise the settings always open on General.
   if (reason) this.page('providers', opening);

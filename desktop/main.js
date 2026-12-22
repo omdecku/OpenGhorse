@@ -27,6 +27,7 @@ const Rules = require('./rules');
 const MCP = require('./mcp');
 const Plugins = require('./plugins');
 const Themes = require('./themes');
+const Antigravity = require('./antigravity');
 
 const APP_ID = 'com.openghost.app';
 const ROOT = path.join(__dirname, '..');
@@ -465,6 +466,14 @@ LLM.register(fromApp);
 GenMedia.register(fromApp);
 Keys.register(fromApp);
 Size.setup(fromApp);
+// Antigravity (desktop/antigravity.js): an external runtime over the user's official `agy acp`; never a model adapter.
+const AntigravityRuntime = Antigravity.register({
+ ipcMain,
+ fromApp,
+ readIndex: () => readStore('index'),
+ chatsDir: Tools.CHATS,
+ version: app.getVersion(),
+});
 // The pictures the agent shows (desktop/pictures.js): one from the internet or a file, kept for its chat.
 const picture = work => work.catch(error => ({ error: error.plain ? error.message : `The picture could not be kept: ${error.message}` }));
 ipcMain.handle('pictures:web', (event, chat, url, page, sealed) => fromApp(event) ? picture(Pictures.fromWeb(chat, url, page, undefined, !!sealed)) : { error: 'Not allowed' });
@@ -548,6 +557,7 @@ if (process.argv.includes('--create-shortcut')) {
    const contents = win.webContents;
    win.on('closed', () => {
     win = null;
+    AntigravityRuntime.closeOwner(contents.id);
     Routines.unready();
     // With the quick chat on, a routine on, or a reminder of the calendar still to come, the app goes on in the tray,
     // and an agent at work in the quick chat is not stopped: only what this window asked for is. Otherwise closing the
@@ -658,6 +668,7 @@ if (process.argv.includes('--create-shortcut')) {
  });
  app.on('window-all-closed', () => { if (!Quick.on && !Routines.alive && !Calendar.alive) app.quit(); });
  app.on('before-quit', event => {
+  AntigravityRuntime.closeAll();
   Tools.cancelAll();
   Proof.cancelAll();
   MCP.stopAll();

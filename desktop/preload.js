@@ -290,6 +290,17 @@ contextBridge.exposeInMainWorld('openghost', {
   speed: (provider, key, model) => ipcRenderer.invoke('llm:speed', provider, key, model),
   steps: () => ipcRenderer.invoke('llm:steps'),
  },
+ // Antigravity (desktop/antigravity.js): the external official CLI runtime, one chat-scoped session at a time.
+ antigravity: {
+  status: () => ipcRenderer.invoke('antigravity:status'),
+  open: request => ipcRenderer.invoke('antigravity:open', request),
+  prompt: request => ipcRenderer.invoke('antigravity:prompt', request),
+  setOption: request => ipcRenderer.invoke('antigravity:set-option', request),
+  answerPermission: request => ipcRenderer.invoke('antigravity:answer-permission', request),
+  cancel: request => ipcRenderer.invoke('antigravity:cancel', request),
+  close: request => ipcRenderer.invoke('antigravity:close', request),
+  onEvent: callback => ipcRenderer.on('antigravity:event', (event, data) => callback(data)),
+ },
  media: {
   generate: (id, request) => ipcRenderer.send('media:generate', id, request),
   abort: id => ipcRenderer.send('media:abort', id),
