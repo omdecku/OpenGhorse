@@ -355,7 +355,7 @@ class PhotoViewer {
   panel.className = 'viewer-notes';
   panel.setAttribute('aria-label', I18n.t('notes.title'));
   panel.innerHTML = `
-   <div class="viewer-notes-head"><span class="viewer-notes-title">${escapeHtml(I18n.t('notes.title'))}</span><button type="button" class="viewer-notes-close" aria-label="${escapeHtml(I18n.t('notes.close'))}">&times;</button></div>
+   <div class="viewer-notes-head"><span class="viewer-notes-title">${escapeHtml(I18n.t('notes.title'))}</span><button type="button" class="viewer-notes-close" aria-label="${escapeHtml(I18n.t('notes.close'))}">${REMOVE_ICON}</button></div>
    <div class="viewer-notes-hint">${escapeHtml(I18n.t('notes.hint'))}</div>
    <ol class="viewer-notes-list"></ol>
    <div class="viewer-notes-foot">
@@ -421,7 +421,7 @@ class PhotoViewer {
   if (hint) hint.hidden = this.notes.length > 0;
   this.notes.forEach((note, k) => {
    const row = document.createElement('li');
-   row.className = 'viewer-note';
+   row.className = k === this.selected ? 'viewer-note is-selected' : 'viewer-note';
    row.dataset.k = String(k);
    const badge = document.createElement('span');
    badge.className = 'viewer-note-badge';
@@ -471,6 +471,7 @@ class PhotoViewer {
   if (k < 0 || k >= this.notes.length) return;
   this.selected = k;
   for (const mark of this.marks?.querySelectorAll('.viewer-mark[data-k]') || []) mark.classList.toggle('is-selected', Number(mark.dataset.k) === k);
+  for (const row of this.panel?.querySelectorAll('.viewer-note[data-k]') || []) row.classList.toggle('is-selected', Number(row.dataset.k) === k);
   if (!focus) return;
   const area = this.panel?.querySelector(`.viewer-note[data-k="${k}"] textarea`);
   if (area) {
