@@ -57,10 +57,10 @@ check('Russian notes name extensions and media generation', () => assert.match(a
 check('Ukrainian notes name extensions and media generation', () => assert.match(api.notes.uk.join(' '), /Розширення[\s\S]*Генерація фото, відео та звуку/));
 check('All three website languages have five current highlights', () => assert.deepEqual(Object.values(api.notes).map(notes => notes.length), [5, 5, 5]));
 check('Release notes are read from the release body', () => assert.match(api.readRelease(beta).notes.join(' '), /Extensions hub[\s\S]*Image, video and audio/));
-check('README has the three versioned downloads and the extensions hub', () => {
+check('README has the Windows installer of this fork and the personal build features', () => {
   const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
-  for (const asset of beta.assets) assert.ok(readme.includes(asset.browser_download_url));
-  assert.match(readme, /Extensions hub/);
+  assert.ok(readme.includes('https://github.com/omdecku/OpenGhorse/releases/download/v1.6.2/OpenGhorse-1.6.2-Setup.exe'));
+  assert.match(readme, /What's in this build/);
 });
 check('Pages includes prereleases instead of using the stable-only endpoint', () => {
   const workflow = fs.readFileSync(path.join(root, '.github/workflows/pages.yml'), 'utf8');
