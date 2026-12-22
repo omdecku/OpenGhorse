@@ -192,18 +192,13 @@ class SplitPane {
   }
   this.ensureBrowser();
   this.composer?.__syncChatMultiline?.();
-  chat.syncAntigravityUi?.();
-  const antigravity = !!chat.isAntigravity?.();
   const empty = !this.text.text().trim() && !this.attachments.count;
   const multiRunning = !!chat.active?.turn?.multi;
-  const canSendRuntime = !antigravity || !!window.Antigravity?.canSend?.(chat.agState?.());
-  const blockedRuntime = antigravity && (chat.busy ? !empty : !canSendRuntime);
-  this.sendButton.configure({ busy: chat.working, suggest: chat.busy && !multiRunning && !antigravity, empty: empty || (antigravity && !chat.busy && !canSendRuntime), stopping: !!chat.active?.turn?.controller.signal.aborted });
-  if (blockedRuntime) this.sendButton.setAttribute('disabled', '');
-  const suggesting = chat.busy && !multiRunning && !empty && !antigravity;
+  this.sendButton.configure({ busy: chat.working, suggest: chat.busy && !multiRunning, empty, stopping: !!chat.active?.turn?.controller.signal.aborted });
+  const suggesting = chat.busy && !multiRunning && !empty;
   this.sendButton.parentElement.classList.toggle('is-suggesting', suggesting);
   // Words in the field hide the prediction; wiped out, it is back (it goes for good when a message is sent).
-  const predicted = empty ? chat.prediction : '', idleText = I18n.t(antigravity ? 'ag.placeholder' : chat.isPlainChat?.() ? 'composer.chat.placeholder' : 'composer.placeholder');
+  const predicted = empty ? chat.prediction : '', idleText = I18n.t(chat.isPlainChat?.() ? 'composer.chat.placeholder' : 'composer.placeholder');
   const placeholder = this.main.querySelector('.composer-placeholder');
   if (predicted !== this.field.dataset.predicted || (!predicted && placeholder.textContent !== idleText)) {
    this.field.dataset.predicted = predicted;

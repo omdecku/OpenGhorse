@@ -111,9 +111,8 @@ class ApprovalCard {
    foot.append(this.reveal);
    this.open(remembered(), false);
   }
-  this.deny = staged(element('button', 'approval-button is-deny', info.denyLabel || I18n.t('approve.deny')), 1);
-  this.allow = staged(element('button', 'approval-button is-allow', info.allowLabel || I18n.t('approve.allow')), 2);
-  if (info.allowable === false) { this.allow.hidden = true; this.allow.disabled = true; }
+  this.deny = staged(element('button', 'approval-button is-deny', I18n.t('approve.deny')), 1);
+  this.allow = staged(element('button', 'approval-button is-allow', I18n.t('approve.allow')), 2);
   this.deny.type = this.allow.type = 'button';
   this.deny.addEventListener('click', () => this.settle('deny'));
   this.allow.addEventListener('click', () => this.settle('allow'));

@@ -39,11 +39,10 @@ function seeded(text) {
 
 class StreamView {
  // `tones`: the order of colours to draw the headings in, when the words were already seen drawn in it.
- static render(root, source, tones = null, options = {}) {
-  const noMedia = options?.noMedia === true;
+ static render(root, source, tones = null) {
   tones ||= shuffle(Markdown.TONES, seeded(source));
-  root.innerHTML = Markdown.blocks(source, { live: false, tones, cache: new Map(), noMedia }).join('');
-  if (window.MediaEmbed && !noMedia) for (const el of root.querySelectorAll('.md-media')) MediaEmbed.mount(el);
+  root.innerHTML = Markdown.blocks(source, { live: false, tones, cache: new Map() }).join('');
+  if (window.MediaEmbed) for (const el of root.querySelectorAll('.md-media')) MediaEmbed.mount(el);
   if (!window.Diagram) return;
   for (const el of root.querySelectorAll('.md-diagram')) {
    el.__source = el.dataset.diagram || '';
@@ -53,10 +52,9 @@ class StreamView {
   }
  }
 
- constructor(root, { onChange, noMedia = false } = {}) {
+ constructor(root, { onChange } = {}) {
   this.root = root;
   this.onChange = onChange;
-  this.noMedia = noMedia === true;
   this.tones = shuffle(Markdown.TONES);
   this.cache = new Map();
   this.template = document.createElement('template');
@@ -169,7 +167,7 @@ class StreamView {
   // Confirm the fragment's last line without changing stored text or inventing a fence. In particular a closing
   // ``` at the end of a tool-call response must not remain a pending live line until the next model response.
   const text = this.source.slice(0, count);
-  const blocks = Markdown.blocks(boundary && !text.endsWith('\n') ? `${text}\n` : text, { live: !final, tones: this.tones, cache: this.cache, noMedia: this.noMedia });
+  const blocks = Markdown.blocks(boundary && !text.endsWith('\n') ? `${text}\n` : text, { live: !final, tones: this.tones, cache: this.cache });
   const wave = { spans: [], animate: !reducedMotion() };
   const kids = this.root.children;
   let diagrams = false, media = false;

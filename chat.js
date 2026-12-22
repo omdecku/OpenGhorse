@@ -1149,30 +1149,12 @@ class Chat {
   this.unsubBrowser = window.BrowserPanel?.subscribe?.((panel, event) => {
    if (event.type === 'control') this.onBrowserControl(panel, event);
   }) || null;
-  this.antigravity = window.Antigravity?.createController?.(this) || null;
   this.activate(this.newDraft(thread.querySelector('.thread-list') || undefined));
  }
 
  isPlainChat(conv = this.active) {
   if (conv?.record) return conv.record.kind === 'chat';
   return this.workspaceMode === 'chat';
- }
-
- // A chat started as an Antigravity runtime (official `agy acp` child, not an OpenGhost model provider). Records
- // written before this field existed stay ordinary OpenGhost chats.
- isAntigravity(conv = this.active) {
-  const runtime = conv?.record ? conv.record.runtime : conv?.runtime;
-  return runtime === 'antigravity';
- }
-
- agState(conv) {
-  if (!conv) return null;
-  if (!conv.ag) conv.ag = { seq: 0, status: 'idle', message: '', code: '', options: [], sessionId: conv.record?.antigravity?.sessionId || '', permissions: new Map(), pendingPermissions: new Map(), activeTurnId: '', turn: null, opening: null, pendingOption: '', optionError: '' };
-  return conv.ag;
- }
-
- syncAntigravityUi() {
-  window.Antigravity?.syncInterface?.(this);
  }
 
  chatTools(conv = this.active) {
@@ -1431,7 +1413,6 @@ class Chat {
  // The last reply of a one-model chat (its parts) and the message it answers; null when there is none to compare.
  // Pills the reply left after it (a memory kept, a note made) stay where they are.
  secondTarget(conv = this.active) {
-  if (this.isAntigravity(conv)) return null;
   if (!conv?.record || conv.turn || conv.locked || !this.isPlainChat(conv) || window.openghost?.quick || !window.MultiChat) return null;
   if (this.slotsOf(conv).length >= 2 || this.pendingMulti(conv)) return null;
   const messages = conv.messages || [], parts = [];
@@ -1607,7 +1588,7 @@ class Chat {
 
  setMode(mode) {
   const conv = this.active;
-  if (!conv || conv.locked || this.isAntigravity(conv) || !['ask', 'auto', 'full'].includes(mode)) return false;
+  if (!conv || conv.locked || !['ask', 'auto', 'full'].includes(mode)) return false;
   conv.mode = mode;
   // Full access is a grant for this chat, not a default for future projects.
   if (mode !== 'full') this.settings.setMode?.(mode);
@@ -1638,7 +1619,7 @@ class Chat {
 
  setSpeed(value) {
   const conv = this.active;
-  if (!conv || conv.turn || conv.locked || this.isAntigravity(conv) || !['standard', 'fast'].includes(value)) return false;
+  if (!conv || conv.turn || conv.locked || !['standard', 'fast'].includes(value)) return false;
   if (value === 'fast' && !this.config(conv).fast) return false;
   this.settings.rememberSpeed?.(this.modelOf(conv), value);
   if (conv.record) {
@@ -1655,7 +1636,7 @@ class Chat {
 
  setEffort(value) {
   const conv = this.active;
-  if (!conv || conv.turn || conv.locked || this.isAntigravity(conv)) return false;
+  if (!conv || conv.turn || conv.locked) return false;
   const config = this.settings.configFor(this.modelOf(conv), value);
   if (!config.efforts?.includes(value)) return false;
   this.settings.rememberEffort?.(this.modelOf(conv), value);
@@ -1730,7 +1711,7 @@ class Chat {
 
  setModel(id) {
   const conv = this.active;
-  if (!conv || conv.turn || this.isAntigravity(conv) || id === this.modelOf(conv)) return;
+  if (!conv || conv.turn || id === this.modelOf(conv)) return;
   const from = this.modelOf(conv);
   if (conv.record) this.library.update(conv.id, { model: id });
   else {
@@ -1773,7 +1754,7 @@ class Chat {
  // Whether the chat on screen can be compacted now: it has turns no summary covers yet, and nothing is being written.
  get canCompact() {
   const conv = this.active;
-  return !!conv?.record && !conv.turn && !conv.locked && !this.isAntigravity(conv) && this.hasHistory(conv);
+  return !!conv?.record && !conv.turn && !conv.locked && this.hasHistory(conv);
  }
 
  // Whether the chat on screen has anything to count: a message in it, and no reply being written.
@@ -1844,7 +1825,7 @@ class Chat {
  // Compacts the chat on screen on the user's word: the same summary a full window brings, shown the same way.
  compactNow() {
   const conv = this.active;
-  if (!this.canCompact || this.isAntigravity(conv)) return false;
+  if (!this.canCompact) return false;
   let config = this.config(conv);
   const slots = this.slotsOf(conv);
   if (slots.length >= 2) {
@@ -1917,8 +1898,6 @@ class Chat {
   draft.kind = wantKind;
   draft.folder = plain ? null : folder;
   draft.mode = this.settings.mode;
-  draft.runtime = '';
-  draft.ag = null;
   draft.model = this.settings.resolve();
   draft.effort = '';
   draft.speed = '';
@@ -1927,18 +1906,6 @@ class Chat {
   this.opening++;
   this.activate(draft);
   this.onChange();
- }
-
- // A new chat of the external Antigravity runtime. Its record exists before the first message so the main process
- // can resolve its approved folder and create the official CLI session (and its declared models) up front.
- async newAntigravity(folder = null) {
-  if (!this.library || !this.antigravity?.available) return null;
-  const record = this.library.create({ folder, text: '', attachments: [], kind: '' });
-  this.library.update(record.id, { runtime: 'antigravity' });
-  await this.library.persist?.();
-  await this.open(record.id);
-  this.syncAntigravityUi();
-  return record.id;
  }
 
  open(id, { pane = false } = {}) {
@@ -2134,7 +2101,6 @@ class Chat {
   const shown = this.workspace?.viewOfId(id);
   if (shown && shown !== this) return shown.remove(id);
   const conv = this.conversations.get(id), record = this.library.chat(id);
-  this.antigravity?.close(id);
   if (conv) {
    this.abort(conv);
    this.disposeBrowserCard(conv, true);
@@ -2215,7 +2181,6 @@ class Chat {
   this.syncBottom();
   conv.browserCard?.onActivate?.();
   this.scheduleTrim();
-  if (this.isAntigravity(conv) && conv.record) this.openAntigravity(conv);
  }
 
  // Lightweight scroll position cache so reopening an evicted chat restores where the user was reading.
@@ -2286,10 +2251,6 @@ class Chat {
  // Unloads one dormant conversation from memory and DOM; reopening reloads it cleanly from disk.
  unload(conv) {
   if (!this.canEvict(conv)) return false;
-  if (this.isAntigravity(conv)) {
-   this.antigravity?.close(conv.id);
-   conv.ag = null;
-  }
   this.disposeBrowserCard(conv, true);
   this.rememberScroll(conv);
   conv.guess?.controller?.abort?.();
@@ -2383,11 +2344,9 @@ class Chat {
  }
 
  send(text, attachments = []) {
-  const conv = this.active;
-  if (!conv || conv.locked) return false;
-  if (this.isAntigravity(conv)) return this.sendAntigravity(conv, text, attachments);
-  const slots = this.slotsOf(conv), multi = slots.length >= 2;
+  const conv = this.active, slots = this.slotsOf(conv), multi = slots.length >= 2;
   const config = this.config(conv), saving = this.economyOf(conv), ghost = this.ghostOf(conv);
+  if (conv.locked) return false;
   if (conv.turn?.multi) return false;
   const pending = this.pendingMulti(conv);
   if (pending) {
@@ -2440,343 +2399,6 @@ class Chat {
   return true;
  }
 
- // ---- Antigravity runtime (official `agy acp` as an external agent, never an OpenGhost model provider) ----------
-
- sendAntigravity(conv, text, attachments = []) {
-  const ag = this.agState(conv);
-  if (!this.antigravity?.available || conv.locked || conv.turn) return false;
-  if (Array.isArray(attachments) && attachments.length) {
-   ag.optionError = I18n.t('ag.error.attachments');
-   this.syncAntigravityUi();
-   return false;
-  }
-  const body = typeof text === 'string' ? text : '';
-  if (!body.trim() || body.length > 200000) return false;
-  if (!window.Antigravity.canSend(ag)) return false;
-  ag.optionError = '';
-  if (!conv.record) {
-   conv.record = this.library.create({ folder: conv.folder, text: body, attachments: [], kind: '' });
-   this.library.update(conv.id, { runtime: 'antigravity' });
-   this.conversations.set(conv.id, conv);
-   conv.usedAt = ++useSeq;
-   if (this.library.notes) conv.pad = { items: [], next: 1 };
-   this.draft = null;
-   this.scheduleTrim();
-  } else {
-   this.library.update(conv.id, { updated: Date.now() });
-  }
-  this.forget(conv, true);
-  this.anchor = null;
-  for (const actions of conv.list.querySelectorAll('.message-actions')) actions.remove();
-  const prompt = { text: body, attachments: [], at: window.MessageDates?.now() ?? Date.now() };
-  this.follow = true;
-  this.userScrollUntil = 0;
-  this.userScrollHold = false;
-  const bubble = this.userMessage(prompt);
-  conv.list.append(bubble);
-  MessageFold.settle(bubble);
-  this.main.classList.remove('is-empty');
-  this.runAntigravity(conv, prompt, bubble);
-  this.followBottom();
-  return true;
- }
-
- async runAntigravity(conv, prompt, bubble) {
-  const ag = this.agState(conv);
-  const config = { id: 'antigravity', provider: 'antigravity', name: I18n.t('ag.name'), effort: '', ready: true, tools: false };
-  const turn = this.begin(conv, config);
-  turn.antigravity = true;
-  const userEntry = { role: 'user', text: prompt.text, attachments: [], content: prompt.text, at: prompt.at ?? Date.now() };
-  conv.messages.push(userEntry);
-  if (bubble) this.nodes.set(userEntry, bubble);
-  this.openPart(conv, turn);
-  const part = turn.part, entry = part.entry, view = part.view;
-  entry.runtime = 'antigravity';
-  if (conv.record && !conv.record.named && !conv.record.renamed) {
-   const first = prompt.text.trim().split('\n').find(line => line.trim()) || '';
-   if (first) this.library.update(conv.id, { title: first.length > 60 ? `${first.slice(0, 59).trimEnd()}:` : first, named: true });
-  }
-  if (window.Antigravity?.extras) {
-   const extras = window.Antigravity.extras(entry);
-   view.agExtras = extras;
-   view.el.insertBefore(extras.el, view.content);
-  }
-  const turnId = `ag-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  ag.activeTurnId = turnId;
-  ag.turn = turn;
-  ag.status = 'working';
-  ag.message = '';
-  ag.code = '';
-  this.save(conv);
-  this.onChange?.();
-  this.syncAntigravityUi();
-  let reply;
-  try {
-   reply = await this.antigravity.prompt(conv.id, prompt.text, turnId);
-  } catch (error) {
-   reply = { ok: false, code: 'ipc', message: error?.message || '' };
-  }
-  if (!reply?.ok) {
-   const key = reply?.code === 'busy' ? 'ag.error.busy' : reply?.code === 'not_open' ? 'ag.error.not_open' : reply?.code === 'not_ready' ? 'ag.error.not_ready' : reply?.code === 'bad_request' ? 'ag.error.bad_request' : '';
-   this.finishAntigravityTurn(conv, turn, { error: key ? I18n.t(key) : (reply?.message || I18n.t('ag.error.generic')) });
-  }
- }
-
- setAgSession(conv, sessionId) {
-  if (!conv?.record || typeof sessionId !== 'string' || !sessionId) return;
-  this.agState(conv).sessionId = sessionId;
-  const previous = conv.record.antigravity || {};
-  if (previous.sessionId !== sessionId) this.library.update(conv.id, { antigravity: { ...previous, sessionId } });
- }
-
- // Opens (or resumes) the main-process runtime for this chat. Startup is lazy: only an opened Antigravity chat starts
- // a child. `fresh` and `retry` happen only on an explicit user action.
- openAntigravity(conv, { fresh = false, retry = false } = {}) {
-  if (!this.isAntigravity(conv) || !conv?.record || !this.antigravity?.available) return Promise.resolve(null);
-  const ag = this.agState(conv);
-  if (ag.opening) return ag.opening;
-  if (!fresh && !retry) {
-   if (ag.status === 'ready' && (ag.sessionId || conv.record.antigravity?.sessionId)) return Promise.resolve({ ok: true, status: 'ready' });
-   if (['cli_missing', 'cli_unsupported', 'auth_required', 'new_session_required', 'session_expired', 'error'].includes(ag.status)) {
-    return Promise.resolve({ ok: true, status: ag.status });
-   }
-  }
-  if (fresh || retry) {
-   ag.status = 'connecting';
-   ag.message = '';
-   ag.code = '';
-   ag.optionError = '';
-  } else {
-   ag.status = 'connecting';
-  }
-  this.syncAntigravityUi();
-  ag.opening = (async () => {
-   try {
-    await this.library.persist?.();
-    const stored = conv.record?.antigravity?.sessionId || '';
-    const request = fresh ? { fresh: true } : { ...(stored ? { sessionId: stored } : {}), ...(retry ? { retry: true } : {}) };
-    const reply = await this.antigravity.open(conv.id, request);
-    if (reply?.ok) {
-     if (reply.sessionId) this.setAgSession(conv, reply.sessionId);
-     if (reply.status) { ag.status = reply.status; if (reply.message) ag.message = reply.message; }
-     if (reply.code) ag.code = reply.code;
-     return reply;
-    }
-    ag.status = 'error';
-    ag.code = reply?.code || 'error';
-    ag.message = I18n.t('ag.error.generic');
-    return reply;
-   } catch {
-    ag.status = 'error';
-    ag.code = 'ipc';
-    ag.message = I18n.t('ag.error.generic');
-    return { ok: false, code: 'ipc' };
-   } finally {
-    ag.opening = null;
-    this.onChange?.();
-    this.syncAntigravityUi();
-   }
-  })();
-  this.onChange?.();
-  this.syncAntigravityUi();
-  return ag.opening;
- }
-
- agRecheck(conv = this.active) {
-  if (!this.isAntigravity(conv)) return Promise.resolve(null);
-  return this.openAntigravity(conv, { retry: true });
- }
-
- agNewSession(conv = this.active) {
-  if (!this.isAntigravity(conv)) return Promise.resolve(null);
-  return this.openAntigravity(conv, { fresh: true });
- }
-
- async agSetOption(configId, value) {
-  const conv = this.active;
-  if (!conv || !this.isAntigravity(conv)) return false;
-  const ag = this.agState(conv);
-  if (ag.pendingOption) return false;
-  ag.pendingOption = configId;
-  ag.optionError = '';
-  this.syncAntigravityUi();
-  const reply = await this.antigravity?.setOption(conv.id, configId, value);
-  ag.pendingOption = '';
-  if (!reply?.ok) ag.optionError = reply?.message || I18n.t('ag.error.generic');
-  this.syncAntigravityUi();
-  this.onChange?.();
-  return !!reply?.ok;
- }
-
- onAntigravityEvent(data) {
-  if (!data || typeof data !== 'object' || typeof data.chatId !== 'string') return;
-  let conv = this.conversations.get(data.chatId);
-  if (!conv && this.active?.id === data.chatId) conv = this.active;
-  if (!conv || !this.isAntigravity(conv)) return;
-  const ag = this.agState(conv);
-  if (!window.Antigravity.acceptEvent(ag, data)) return;
-  if (typeof data.sessionId === 'string' && data.sessionId && data.sessionId !== ag.sessionId) this.setAgSession(conv, data.sessionId);
-  const turn = ag.turn && conv.turn === ag.turn ? ag.turn : null;
-  const isTurn = !!data.turnId && data.turnId === ag.activeTurnId && !!turn;
-  switch (data.type) {
-   case 'state':
-    ag.status = typeof data.status === 'string' ? data.status : 'idle';
-    ag.message = typeof data.message === 'string' ? data.message : '';
-    ag.code = typeof data.code === 'string' ? data.code : '';
-    if (ag.status === 'ready') ag.message = '';
-    if (['ready', 'stopped', 'auth_required', 'cli_missing', 'cli_unsupported', 'new_session_required', 'session_expired'].includes(ag.status)) ag.pendingOption = '';
-    this.syncAntigravityUi();
-    this.onChange?.();
-    return;
-   case 'session':
-    if (typeof data.sessionId === 'string' && data.sessionId) this.setAgSession(conv, data.sessionId);
-    return;
-   case 'options':
-    ag.options = window.Antigravity.normalizeOptions(data.configOptions || []);
-    ag.pendingOption = '';
-    ag.optionError = '';
-    this.syncAntigravityUi();
-    this.onChange?.();
-    return;
-   case 'text':
-    if (!isTurn || typeof data.delta !== 'string' || !data.delta) return;
-    turn.part.entry.content = (turn.part.entry.content || '') + data.delta;
-    turn.text = true;
-    turn.writing = true;
-    this.dismissGhost(turn.part.view);
-    turn.part.view.stream.push(turn.part.entry.content);
-    if (this.follow) this.followBottom();
-    return;
-   case 'thought':
-    if (!isTurn || typeof data.delta !== 'string' || !data.delta) return;
-    turn.part.entry.agThought = ((turn.part.entry.agThought || '') + data.delta).slice(-200000);
-    turn.part.view.agExtras?.render?.();
-    return;
-   case 'tool':
-    if (!isTurn || !data.op) return;
-    window.Antigravity.applyToolOp(turn.part.entry, data.op);
-    turn.part.view.agExtras?.render?.();
-    return;
-   case 'plan':
-    if (!isTurn) return;
-    turn.part.entry.agPlan = Array.isArray(data.entries) ? data.entries.slice(0, 100).map(item => ({
-     content: String(item?.content || '').slice(0, 1000),
-     status: ['completed', 'in_progress', 'pending'].includes(item?.status) ? item.status : 'pending',
-    })).filter(item => item.content) : [];
-    turn.part.view.agExtras?.render?.();
-    return;
-   case 'permission':
-    if (!isTurn) {
-     if (typeof data.permissionId === 'string') this.antigravity?.answerPermission(conv.id, data.permissionId, 'cancel');
-     return;
-    }
-    this.antigravityPermission(conv, ag, turn, data);
-    return;
-   case 'permission_resolved': {
-    const pending = ag.pendingPermissions?.get(data.permissionId);
-    if (pending) {
-     ag.pendingPermissions.delete(data.permissionId);
-     if (turn) turn.approvals.delete(pending);
-     pending.card.settle(data.decision === 'allow' ? 'allow' : data.decision === 'deny' ? 'deny' : 'cancel');
-     this.syncAsk();
-    }
-    return;
-   }
-   case 'turn_end':
-    if (!isTurn) return;
-    this.finishAntigravityTurn(conv, turn, { stopReason: data.stopReason });
-    return;
-   case 'error':
-    if (data.turnId && isTurn) {
-     this.finishAntigravityTurn(conv, turn, { error: typeof data.message === 'string' && data.message ? data.message : I18n.t('ag.error.generic') });
-     return;
-    }
-    if (!data.turnId) {
-     ag.message = typeof data.message === 'string' ? data.message : '';
-     ag.code = typeof data.code === 'string' ? data.code : '';
-     this.syncAntigravityUi();
-     this.onChange?.();
-    }
-    return;
-   default:
-    return;
-  }
- }
-
- async antigravityPermission(conv, ag, turn, data) {
-  const id = typeof data.permissionId === 'string' ? data.permissionId : '';
-  if (!id || ag.pendingPermissions.has(id)) return;
-  const desc = window.Antigravity.describePermission(data.toolCall, data.options);
-  const card = new ApprovalCard(desc.info);
-  const pending = { card, permissionId: id, turnId: data.turnId || turn.id };
-  ag.pendingPermissions.set(id, pending);
-  turn.approvals.add(pending);
-  const deck = !!this.main?.querySelector?.('.composer');
-  if (!deck) turn.part?.view?.el?.append(card.el);
-  this.syncAsk();
-  this.onPlan?.(conv);
-  this.viewOf(conv)?.followBottom?.();
-  const answer = await card.answer;
-  ag.pendingPermissions.delete(id);
-  turn.approvals.delete(pending);
-  if (deck) this.syncAsk();
-  else card.dismiss();
-  if (!ag.activeTurnId || (pending.turnId && ag.activeTurnId !== pending.turnId)) return;
-  await this.antigravity?.answerPermission(conv.id, id, answer === 'allow' ? 'allow' : answer === 'deny' ? 'deny' : 'cancel');
- }
-
- finishAntigravityTurn(conv, turn, { stopReason = '', error = '' } = {}) {
-  if (!turn || conv.turn !== turn) return;
-  const ag = this.agState(conv);
-  ag.activeTurnId = '';
-  ag.turn = null;
-  conv.turn = null;
-  const { view, entry } = turn.part;
-  if (ag.pendingPermissions?.size) {
-   const list = [...ag.pendingPermissions.values()];
-   ag.pendingPermissions.clear();
-   for (const pending of list) pending.card.settle('cancel');
-  }
-  turn.approvals?.clear?.();
-  if (error) {
-   entry.agError = String(error).slice(0, 1000);
-   const box = document.createElement('div');
-   box.className = 'message-error';
-   box.textContent = String(error);
-   view.el.append(box);
-   view.el.hidden = false;
-   ag.status = 'error';
-   ag.message = String(error).slice(0, 500);
-   ag.code = 'error';
-  } else if (stopReason === 'cancelled') {
-   this.note(view, I18n.t('chat.stopped'));
-   ag.status = 'stopped';
-   ag.message = '';
-  } else {
-   ag.status = 'ready';
-   ag.message = '';
-   if (!entry.content?.trim() && !(entry.agOps?.length) && !(entry.agPlan?.length)) this.note(view, I18n.t('chat.empty'));
-  }
-  view.agExtras?.render?.();
-  this.dismissGhost(view);
-  const done = view.stream?.finish ? view.stream.finish() : Promise.resolve();
-  Promise.resolve(done).then(() => {
-   view.el.classList.remove('is-streaming');
-   if (entry.content?.trim() || entry.agOps?.length || entry.agPlan?.length || entry.agError) {
-    if (!view.el.querySelector('.message-tools')) view.el.append(this.toolbar(true, entry.at, false));
-   } else if (typeof collapse === 'function') collapse(view.el);
-  });
-  if (conv.record && this.library.chat?.(conv.id)) this.save(conv);
-  this.syncAntigravityUi();
-  this.onChange?.();
-  if (!this.viewOf(conv) && conv.record && this.library.chat?.(conv.id)) {
-   conv.unread = true;
-   this.library.update(conv.id, { unread: true });
-  }
-  this.viewOf(conv)?.followBottom?.();
-  if (!error && stopReason !== 'cancelled' && entry.content?.trim()) this.replied?.(conv, entry.content);
- }
-
  stop() {
   if (this.active?.turn) this.abort(this.active);
  }
@@ -2785,15 +2407,6 @@ class Chat {
   window.BrowserPanel?.releaseHeld?.(conv);
   const turn = conv.turn;
   if (!turn) return;
-  if (turn.antigravity) {
-   turn.controller.abort();
-   for (const pending of turn.approvals) pending.card.settle('cancel');
-   if (conv.ag?.pendingPermissions) {
-    for (const pending of conv.ag.pendingPermissions.values()) pending.card.settle('cancel');
-   }
-   this.antigravity?.cancel(conv.id);
-   return;
-  }
   this.stopJobs?.(conv);
   turn.controller.abort();
   turn.release?.('abort');
@@ -3005,7 +2618,6 @@ class Chat {
 
  // A chat is an agent's when the app can run tools, the chat has a folder to work in, and its model calls tools at all.
  agent(conv) {
-  if (this.isAntigravity(conv)) return false;
   if (this.isPlainChat(conv)) return false;
   return AgentTools.available && /^([a-zA-Z]:[\\/]|\\\\|\/)/.test(this.cwd(conv)) && this.config(conv).tools;
  }
@@ -5368,7 +4980,7 @@ class Chat {
  }
 
  openPart(conv, turn, view = null) {
-  view ||= this.assistantMessage(conv, { noMedia: this.isAntigravity(conv) });
+  view ||= this.assistantMessage(conv);
   if (!view.el.isConnected) conv.list.append(view.el);
   conv.browserCard?.ensureBottom?.();
   // Each part of a reply notes the model that wrote it, for the chat's stats and for a model that later takes over.
@@ -5477,7 +5089,6 @@ class Chat {
  // request is the one just made, word for word and with the same cache mark, the answer after it and one message from
  // the app at the end; nothing of it stays in the chat.
  async foresee(conv, turn) {
-  if (this.isAntigravity(conv)) return;
   if (!this.onPredict || conv.turn || conv.ask || conv.locked || !conv.record) return;
   // The first exchange of a chat says too little of where it is going.
   if (conv.messages.filter(entry => entry.role === 'user').length < 2 || !Predictions.due()) return;
@@ -5512,7 +5123,6 @@ class Chat {
  // The prediction for the chat on screen, when there is one to show.
  get prediction() {
   const conv = this.active;
-  if (this.isAntigravity(conv)) return '';
   return conv && !conv.turn && !conv.ask && !conv.locked ? conv.guess?.text || '' : '';
  }
 
@@ -7105,9 +6715,6 @@ class Chat {
    window.MessageDates?.mark(el, entry.at);
    return el;
   }
-  if (entry.role === 'assistant' && (entry.agOps?.length || entry.agPlan?.length || entry.agThought || entry.agError)) {
-   return this.restoredMessage(entry, last, later, this.isAntigravity(conv));
-  }
   if (entry.content?.trim()) return this.restoredMessage(entry, last, later);
   return null;
  }
@@ -7121,7 +6728,7 @@ class Chat {
   return { text: entry.text || '', attachments, at: entry.at };
  }
 
- restoredMessage(entry, last = true, later = false, noMedia = false) {
+ restoredMessage(entry, last = true, later = false) {
   const el = document.createElement('div');
   el.className = `message is-assistant${entry.chosen ? ' is-chosen-reply' : ''}`;
   const badge = entry.chosen && window.MultiChat?.MultiTurnView?.modelBadge?.(entry, this.settings);
@@ -7133,17 +6740,13 @@ class Chat {
    const work = document.createElement('div');
    work.className = 'message-work markdown';
    el.append(work);
-   StreamView.render(work, split.work, entry.__tones, { noMedia });
+   StreamView.render(work, split.work, entry.__tones);
   }
-  if (entry.agOps?.length || entry.agPlan?.length || entry.agThought) {
-   const extras = window.Antigravity?.extras?.(entry);
-   if (extras) el.append(extras.el);
-  }
-  const shown = split ? split.answer : (entry.content || '');
+  const shown = split ? split.answer : entry.content;
   const content = document.createElement('div');
   content.className = 'message-content markdown';
   el.append(content);
-  if (later && shown.trim()) {
+  if (later) {
    // Its words stand in for it, unseen, so that the whole chat can still be selected and copied.
    content.textContent = shown;
    el.classList.add('is-undrawn', 'is-far');
@@ -7151,20 +6754,14 @@ class Chat {
    el.__fill = () => {
     el.__fill = null;
     content.textContent = '';
-    StreamView.render(content, shown, entry.__tones, { noMedia });
+    StreamView.render(content, shown, entry.__tones);
     el.classList.remove('is-undrawn');
     settle(el);
    };
-  } else if (shown.trim()) StreamView.render(content, shown, entry.__tones, { noMedia });
-  if (entry.agError) {
-   const box = document.createElement('div');
-   box.className = 'message-error';
-   box.textContent = entry.agError;
-   el.append(box);
-  }
+  } else StreamView.render(content, shown, entry.__tones);
   el.__entry = entry;
   window.MessageDates?.mark(el, entry.at);
-  if (shown.trim() || entry.agOps?.length || entry.agPlan?.length) el.append(this.toolbar(true, entry.at, !noMedia));
+  el.append(this.toolbar(true, entry.at, true));
   return el;
  }
 
@@ -7238,7 +6835,7 @@ class Chat {
  // and that message waits in the fork's field, to be sent as it was or put another way.
  forkAt(el) {
   const conv = el?.closest('.thread-list')?.__conversation;
-  if (!conv?.record || this.isAntigravity(conv) || el.classList.contains('is-queued')) return;
+  if (!conv?.record || el.classList.contains('is-queued')) return;
   const messages = conv.messages, user = el.classList.contains('is-user');
   const entry = user ? messages.find(item => this.nodes.get(item) === el) : el.__entry, at = messages.indexOf(entry);
   if (at < 0) return;
@@ -7394,7 +6991,7 @@ class Chat {
  // Fork a whole chat (the dots' menu of its row): all of it, but a turn still going on stays out, it is not done.
  async forkChat(id) {
   const record = this.library.chat(id);
-  if (!record || this.library.isLocked(id) || record.runtime === 'antigravity') return;
+  if (!record || this.library.isLocked(id)) return;
   let conv = this.conversations.get(id);
   if (conv?.locked) return;
   if (!conv) {
@@ -7536,13 +7133,6 @@ class Chat {
  }
 
  fail(conv, view, error) {
-  if (this.isAntigravity(conv)) {
-   const box = document.createElement('div');
-   box.className = 'message-error';
-   box.textContent = error.message;
-   view.el.append(box);
-   return;
-  }
   const box = document.createElement('div');
   box.className = 'message-error';
   box.textContent = error.message;
@@ -7554,7 +7144,7 @@ class Chat {
  }
 
  retry(conv, view) {
-  if (conv.turn || this.isAntigravity(conv)) return;
+  if (conv.turn) return;
   const config = this.config(conv);
   if (!config.ready) {
    this.settings.open(I18n.t('settings.key.needed'), config.provider);
@@ -7746,13 +7336,13 @@ class Chat {
   return card;
  }
 
- assistantMessage(conv, { noMedia = false } = {}) {
+ assistantMessage(conv) {
   const el = document.createElement('div');
   el.className = 'message is-assistant is-streaming';
   el.innerHTML = '<div class="message-status"><ghost-thinking></ghost-thinking></div><div class="message-content markdown"></div>';
   const content = el.querySelector('.message-content');
-  return { el, status: el.querySelector('.message-status'), content, stream: new StreamView(content, { noMedia, onChange: () => { conv.browserCard?.trackLayout?.(); this.viewOf(conv)?.followBottom(); } }),
-   showTools: at => { if (!el.querySelector('.message-tools')) el.append(this.toolbar(true, at, !noMedia)); },
+  return { el, status: el.querySelector('.message-status'), content, stream: new StreamView(content, { onChange: () => { conv.browserCard?.trackLayout?.(); this.viewOf(conv)?.followBottom(); } }),
+   showTools: at => { if (!el.querySelector('.message-tools')) el.append(this.toolbar(true, at, true)); },
   };
  }
 }

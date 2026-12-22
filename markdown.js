@@ -428,7 +428,7 @@ function parseList(lines, i) {
  return [{ type: 'list', ordered, start, items }, i];
 }
 
-function parse(lines, openLine = -1, top = false, noMedia = false) {
+function parse(lines, openLine = -1, top = false) {
  const blocks = [];
  const n = lines.length;
  let i = 0;
@@ -527,7 +527,7 @@ function parse(lines, openLine = -1, top = false, noMedia = false) {
    if (parts) { add({ type: 'flow', parts }, i - 1, i); continue; }
    // A picture or a video alone on its line is shown as itself even right under a line of words: the paragraph
    // parts there, and the lines of pictures and videos make a paragraph of their own.
-   const first = i - para.length, shown = para.length > 1 && !noMedia ? para.map((text, k) => !!mediaItems(text, first + k === openLine)) : [];
+   const first = i - para.length, shown = para.length > 1 ? para.map((text, k) => !!mediaItems(text, first + k === openLine)) : [];
    if (shown.includes(true) && shown.includes(false)) {
     for (let start = 0, k = 1; k <= para.length; k++) {
      if (k < para.length && shown[k] === shown[start]) continue;
@@ -876,8 +876,8 @@ function artHtml(body) {
 
 function renderList(block, state, live) {
  // A list whose every item is a picture or a video is those pictures and videos, not a list of links.
- const shown = block.items.map(item => item.task === null && !state.noMedia ? mediaItems(item.body.join('\n'), false) : null);
- if (shown.length && shown.every(Boolean)) return mediaHtml({ items: shown.flatMap(media => media.items) }, live);
+ const shown = block.items.map(item => item.task === null ? mediaItems(item.body.join('\n'), false) : null);
+ if (shown.every(Boolean)) return mediaHtml({ items: shown.flatMap(media => media.items) }, live);
  const tag = block.ordered ? 'ol' : 'ul';
  const start = block.ordered && block.start !== 1 ? ` start="${block.start}" style="counter-reset:md-ol ${block.start - 1}"` : '';
  const inner = { ...state, depth: state.depth + 1 };
@@ -951,7 +951,7 @@ function render(block, state, live) {
   }
   case 'para': {
    // Inside a list or a quote a link stays a link: only a list that is all pictures and videos is shown as them.
-   const media = state.depth || state.noMedia ? null : mediaItems(block.lines.join('\n'), live);
+   const media = state.depth ? null : mediaItems(block.lines.join('\n'), live);
    if (media) return mediaHtml(media, live);
    return `<p${classes(t)}>${inline(block.lines.join('\n'), live)}</p>`;
   }
@@ -977,12 +977,12 @@ function render(block, state, live) {
  return '';
 }
 
-function blocks(text, { live = false, tones = TONES, cache = null, noMedia = false } = {}) {
+function blocks(text, { live = false, tones = TONES, cache = null } = {}) {
  const lines = text.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n').split('\n');
  const openLine = live ? lines.length - 1 : -1;
  if (live) holdBack(lines);
- const parsed = parse(lines, openLine, true, noMedia);
- const state = { tones, heading: -1, tone: '', depth: 0, noMedia };
+ const parsed = parse(lines, openLine, true);
+ const state = { tones, heading: -1, tone: '', depth: 0 };
  const used = cache && new Map();
  const out = parsed.map((block, k) => {
   if (block.type === 'heading') {

@@ -347,19 +347,6 @@ document.querySelector('.sidebar-new-chat').addEventListener('add', () => {
   composerInput.focus();
 });
 
-// The Antigravity offer in an empty new chat starts a separate runtime chat (not an OpenGhost model or provider).
-document.addEventListener('click', async event => {
-  const button = event.target.closest?.('.ag-offer [data-ag-start]');
-  if (!button) return;
-  const host = button.closest('.main');
-  const paneOwner = splitView?.pane && splitView.pane.main === host ? splitView.pane.chat : null;
-  const owner = paneOwner || chat;
-  if (workspaceMode?.isChat) workspaceMode.set('ghost', { animate: false, restore: false });
-  await owner.newAntigravity(owner.folder || null);
-  (host?.querySelector('.composer-input') || composerInput).focus({ preventScroll: true });
-  syncAll();
-});
-
 function setSidebarCollapsed(collapsed) {
   app.classList.toggle('is-sidebar-collapsed', collapsed);
   sidebarToggle.toggleAttribute('collapsed', collapsed);
@@ -463,22 +450,16 @@ composer.addEventListener('mousedown', (event) => {
 });
 
 function syncComposer() {
-  chat.syncAntigravityUi?.();
-  const antigravity = !!chat.isAntigravity?.();
   const empty = !composerText.text().trim() && !attachments.count;
   const multiRunning = !!chat.active?.turn?.multi;
-  const canSendRuntime = !antigravity || !!window.Antigravity?.canSend?.(chat.agState?.());
-  const blockedRuntime = antigravity && (chat.busy ? !empty : !canSendRuntime);
   // An empty field offers End while work runs, the helpers' too; words or attachments send a suggestion while the agent
   // itself works, and a plain message while only its helpers do. Multi-model turns wait for winning-reply selection.
-  // Antigravity takes one turn at a time: there are no queued suggestions or second prompts.
-  composerSend.configure({ busy: chat.working, suggest: chat.busy && !multiRunning && !antigravity, empty: empty || (antigravity && !chat.busy && !canSendRuntime), stopping: !!chat.active?.turn?.controller.signal.aborted });
-  if (blockedRuntime) composerSend.setAttribute('disabled', '');
-  const suggesting = chat.busy && !multiRunning && !empty && !antigravity;
+  composerSend.configure({ busy: chat.working, suggest: chat.busy && !multiRunning, empty, stopping: !!chat.active?.turn?.controller.signal.aborted });
+  const suggesting = chat.busy && !multiRunning && !empty;
   composerActions.classList.toggle('is-suggesting', suggesting);
   // The likely next message waits in the empty field as grey words (predictions.js). Words in the field hide it, and it
   // is back once they are wiped out; it goes for good when a message is sent (Chat.send).
-  const predicted = empty ? chat.prediction : '', idleText = I18n.t(antigravity ? 'ag.placeholder' : chat.isPlainChat?.() ? 'composer.chat.placeholder' : 'composer.placeholder');
+  const predicted = empty ? chat.prediction : '', idleText = I18n.t(chat.isPlainChat?.() ? 'composer.chat.placeholder' : 'composer.placeholder');
   if (predicted !== composerField.dataset.predicted || (!predicted && composerPlaceholder.textContent !== idleText)) {
     composerField.dataset.predicted = predicted;
     composerField.classList.toggle('is-predicted', !!predicted);
