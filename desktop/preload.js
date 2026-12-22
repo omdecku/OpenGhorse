@@ -59,6 +59,8 @@ contextBridge.exposeInMainWorld('openghost', {
  fileBytes: target => ipcRenderer.invoke('file:bytes', target),
  // A file the viewer shows saved where the user says: true when written, 'missing' when its source is gone.
  saveFile: (source, name, bytes) => ipcRenderer.invoke('file:save', source, name, bytes),
+ // A text file's words into the clipboard: true, or 'missing' | 'big' | 'binary'.
+ copyContents: target => ipcRenderer.invoke('file:copy', target),
  // A drawing of the chat saved as a picture where the user says: true once it is written.
  saveImage: (name, bytes) => ipcRenderer.invoke('image:save', name, bytes),
  // A chat exported as Markdown where the user says: true once it is written.
