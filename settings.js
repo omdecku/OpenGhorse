@@ -886,6 +886,17 @@ class Settings {
   if (!this.copilot.waiting) this.setCopilot(info);
  }
 
+ // The Antigravity card only reports whether the official CLI is on this machine; it never starts a process or checks
+ // an account or plan.
+ async syncAntigravityRuntime() {
+  const api = window.openghost?.antigravity;
+  if (!api || !this.agStatus) return;
+  const info = await api.status().catch(() => null);
+  const installed = !!info?.installed;
+  this.agStatus.textContent = I18n.t(installed ? 'ag.settings.install' : 'ag.settings.missing');
+  this.agStatus.dataset.tone = installed ? '' : 'error';
+ }
+
  copilotProblem(info) {
   if (info?.code === 'copilot_cli_missing') return I18n.t('error.copilot.cli');
   if (info?.code === 'copilot_not_logged_in') return I18n.t('error.copilot.login');

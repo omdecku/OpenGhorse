@@ -384,14 +384,16 @@ function syncInterface(chat) {
    }
    statusEl.dataset.state = state.status;
    const label = statusEl.querySelector('.ag-status-text');
-   const words = `${I18n.t('ag.name')} · ${state.text}${detail ? ` — ${detail}` : ''}`;
+   const words = `${state.text}${detail ? ` — ${detail}` : ''}`;
    if (label && label.textContent !== words) label.textContent = words;
-   statusEl.title = [detail, I18n.t('ag.note.plan')].filter(Boolean).join('\n');
+   statusEl.setAttribute('aria-label', `${I18n.t('ag.name')}: ${words}`);
+   statusEl.title = [I18n.t('ag.name'), detail, I18n.t('ag.note.plan')].filter(Boolean).join('\n');
    const action = statusEl.querySelector('.ag-status-action');
    if (action) {
     const mode = state.action;
-    action.hidden = !mode || !!ag.pendingOption;
-    action.dataset.action = mode || '';
+    const usable = mode === 'fresh' || mode === 'retry';
+    action.hidden = !usable || !!ag.pendingOption;
+    action.dataset.action = usable ? mode : '';
     action.textContent = mode === 'fresh' ? I18n.t('ag.action.fresh') : mode === 'retry' ? I18n.t('ag.action.retry') : '';
     action.onclick = mode === 'fresh' ? () => chat.agNewSession?.() : mode === 'retry' ? () => chat.agRecheck?.() : null;
    }

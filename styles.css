@@ -27874,3 +27874,639 @@ html:root[data-theme="light"] .notepad.glass-lens {
     animation: none;
   }
 }
+
+/* ---- Antigravity (official `agy acp` external runtime) ----------------------------------------------------------- */
+/* A chat of the external Antigravity runtime keeps OpenGhost's composer and message cards, but its own loop, tools and
+   limits: OpenGhost-only controls and inline Ghost features do not apply there and step aside. */
+.main.is-antigravity :is(
+  .composer-folder,
+  .composer-pair,
+  .composer-mode,
+  .composer-economy,
+  .composer-model,
+  .composer-effort,
+  .message-fork,
+  .message-second,
+  .helper-island,
+  .plan-island,
+  .browser-tools,
+  .notes-toggle,
+  .notes-pill,
+  .routines-pill,
+  .composer-improve,
+  .composer-improve-overlay
+) {
+  display: none !important;
+}
+
+.main.is-antigravity .composer-add {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.ag-offer {
+  align-self: center;
+  width: min(calc(100% - 32px), 520px);
+  margin-bottom: 10px;
+  padding: 4px;
+  border-radius: 20px;
+  background: var(--glass-fill);
+  box-shadow: var(--glass-shade), var(--glass-drop), inset 0 0 0 0.5px rgba(var(--fg-rgb), 0.08);
+  -webkit-backdrop-filter: var(--glass-backdrop);
+  backdrop-filter: var(--glass-backdrop);
+  animation: ag-offer-in 0.42s cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+.ag-offer[hidden] {
+  display: none;
+}
+
+.ag-offer-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  color: var(--fg-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.ag-offer-option:hover {
+  background: rgba(var(--fg-rgb), 0.06);
+}
+
+.ag-offer-option:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--focus-ring);
+}
+
+.ag-offer-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(var(--fg-rgb), 0.08);
+  color: rgba(var(--fg-rgb), 0.88);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1;
+}
+
+.ag-offer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ag-offer-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 19px;
+}
+
+.ag-offer-hint {
+  color: var(--fg-secondary);
+  font-size: 12.5px;
+  line-height: 17px;
+}
+
+@keyframes ag-offer-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+.ag-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: min(100%, 460px);
+  height: var(--composer-button-size);
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(var(--fg-rgb), 0.06);
+  color: var(--fg-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.ag-status[hidden] {
+  display: none;
+}
+
+.ag-status-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(var(--fg-rgb), 0.4);
+}
+
+.ag-status-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ag-status[data-state="ready"] .ag-status-dot {
+  background: rgb(var(--success-rgb));
+}
+
+.ag-status[data-state="connecting"] .ag-status-dot,
+.ag-status[data-state="working"] .ag-status-dot,
+.ag-status[data-state="stopping"] .ag-status-dot {
+  background: rgb(var(--selection-rgb));
+  animation: ag-status-pulse 1.6s ease-in-out infinite;
+}
+
+.ag-status[data-state="awaiting_permission"] .ag-status-dot,
+.ag-status[data-state="limit"] .ag-status-dot,
+.ag-status[data-state="stopped"] .ag-status-dot,
+.ag-status[data-state="new_session_required"] .ag-status-dot,
+.ag-status[data-state="session_expired"] .ag-status-dot {
+  background: rgb(var(--warn-rgb));
+}
+
+.ag-status[data-state="error"] .ag-status-dot,
+.ag-status[data-state="auth_required"] .ag-status-dot,
+.ag-status[data-state="cli_missing"] .ag-status-dot,
+.ag-status[data-state="cli_unsupported"] .ag-status-dot {
+  background: rgb(var(--danger-rgb));
+}
+
+@keyframes ag-status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ag-status-action {
+  flex: none;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(var(--fg-rgb), 0.1);
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.18s ease;
+}
+
+.ag-status-action:hover {
+  background: rgba(var(--fg-rgb), 0.16);
+}
+
+.ag-status-action:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.ag-status-action[hidden] {
+  display: none;
+}
+
+.ag-config {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: min(46vw, 520px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ag-config::-webkit-scrollbar {
+  display: none;
+}
+
+.ag-config[hidden] {
+  display: none;
+}
+
+.ag-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: var(--composer-button-size);
+  padding: 0 6px 0 10px;
+  border-radius: 999px;
+  background: rgba(var(--fg-rgb), 0.055);
+  color: var(--fg-secondary);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ag-option-name {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ag-option-value {
+  color: var(--fg-primary);
+  font-weight: 500;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ag-option-select {
+  max-width: 170px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(var(--fg-rgb), 0.09);
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ag-option-select:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.ag-option-select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ag-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 8px;
+}
+
+.ag-extras[hidden] {
+  display: none;
+}
+
+.ag-thought {
+  color: var(--fg-secondary);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.ag-thought > summary {
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+}
+
+.ag-thought > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ag-thought > summary::before {
+  content: "▸ ";
+}
+
+.ag-thought[open] > summary::before {
+  content: "▾ ";
+}
+
+.ag-thought-text {
+  margin-top: 4px;
+  padding-left: 12px;
+  border-left: 2px solid rgba(var(--fg-rgb), 0.1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ag-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--well-bg);
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.ag-plan-row {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--fg-secondary);
+}
+
+.ag-plan-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(var(--fg-rgb), 0.3);
+}
+
+.ag-plan-row.is-completed {
+  color: var(--fg-primary);
+}
+
+.ag-plan-row.is-completed .ag-plan-dot {
+  background: rgb(var(--success-rgb));
+}
+
+.ag-plan-row.is-in_progress {
+  color: var(--fg-primary);
+}
+
+.ag-plan-row.is-in_progress .ag-plan-dot {
+  background: rgb(var(--selection-rgb));
+}
+
+.ag-ops {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ag-op {
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: var(--well-bg);
+  font-size: 12.5px;
+  line-height: 17px;
+  min-width: 0;
+}
+
+.ag-op-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ag-op-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(var(--fg-rgb), 0.35);
+}
+
+.ag-op.is-in_progress .ag-op-dot {
+  background: rgb(var(--selection-rgb));
+}
+
+.ag-op.is-completed .ag-op-dot {
+  background: rgb(var(--success-rgb));
+}
+
+.ag-op.is-failed .ag-op-dot {
+  background: rgb(var(--danger-rgb));
+}
+
+.ag-op-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-primary);
+  font-weight: 500;
+}
+
+.ag-op-state {
+  margin-left: auto;
+  flex: none;
+  color: var(--fg-secondary);
+  font-size: 11.5px;
+}
+
+.ag-op-paths,
+.ag-op-code {
+  margin: 5px 0 0;
+  color: var(--fg-secondary);
+  font-family: var(--mono-font);
+  font-size: 11.5px;
+  line-height: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ag-op-code {
+  max-height: 180px;
+  overflow: auto;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--fg-primary);
+}
+
+[data-theme="light"] .ag-op-code {
+  background: rgba(0, 0, 0, 0.045);
+}
+
+.ag-diff {
+  margin-top: 5px;
+  padding: 5px 0;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.14);
+  font-family: var(--mono-font);
+  font-size: 11.5px;
+  line-height: 16px;
+  overflow-x: auto;
+}
+
+[data-theme="light"] .ag-diff {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.ag-diff-file,
+.ag-diff-more {
+  padding: 0 8px;
+  color: var(--fg-secondary);
+}
+
+.ag-diff-line {
+  padding: 0 8px;
+  white-space: pre;
+}
+
+.ag-diff-line.is-add {
+  color: var(--diff-added);
+  background: rgba(var(--success-rgb), 0.1);
+}
+
+.ag-diff-line.is-del {
+  color: var(--diff-removed);
+  background: rgba(var(--danger-rgb), 0.1);
+}
+
+.ag-diff-line.is-same {
+  color: var(--fg-secondary);
+}
+
+/* Settings → Providers: a provider card distinguishes the external runtime from the Gemini API key entry. */
+.ag-runtime-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0 0 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(var(--fg-rgb), 0.035);
+  box-shadow: inset 0 0 0 1px rgba(var(--fg-rgb), 0.08);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.ag-runtime-card[hidden] {
+  display: none;
+}
+
+.ag-runtime-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.ag-runtime-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  color: var(--fg-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.ag-runtime-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgba(var(--fg-rgb), 0.09);
+  color: var(--fg-primary);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+.ag-runtime-kind {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(var(--fg-rgb), 0.08);
+  color: var(--fg-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.ag-runtime-hint,
+.ag-runtime-plan {
+  margin: 5px 0 0;
+  color: var(--fg-secondary);
+  font-size: 12.5px;
+  line-height: 17px;
+}
+
+.ag-runtime-plan {
+  color: rgba(var(--fg-rgb), 0.48);
+}
+
+.ag-runtime-control {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.ag-runtime-status {
+  min-height: 0;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  text-align: right;
+}
+
+.ag-runtime-status[data-tone=""] {
+  color: rgb(var(--success-rgb));
+}
+
+.ag-runtime-status[data-tone="error"] {
+  color: rgb(var(--danger-rgb));
+}
+
+@media (max-width: 720px) {
+  .ag-runtime-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ag-runtime-control {
+    align-items: flex-start;
+  }
+  .ag-runtime-status {
+    text-align: left;
+  }
+}
+
+/* Sidebar: an Antigravity chat wears a small "A" in the dot's place, so its runtime is distinct from OpenGhost chats. */
+.chat-runtime {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(var(--fg-rgb), 0.62);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.2s ease, transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.3s ease;
+}
+
+.chat-runtime[hidden] {
+  display: none;
+}
+
+.chat-row.is-antigravity:not(.is-protected):not(.is-busy):not(.is-routine):not(.is-forked) .chat-dot,
+.chat-row.is-antigravity:not(.is-protected):not(.is-busy):not(.is-routine):not(.is-forked) .chat-bolt {
+  opacity: 0;
+  transform: scale(0.2);
+}
+
+.chat-row.is-antigravity:not(.is-protected):not(.is-busy):not(.is-routine):not(.is-forked) .chat-runtime {
+  opacity: 1;
+  transform: none;
+}
+
+.chat-row.is-antigravity.is-active .chat-runtime {
+  color: rgba(var(--fg-rgb), 0.9);
+}
+
+.chat-row.is-antigravity.is-unread .chat-runtime {
+  color: rgb(var(--selection-rgb));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-offer,
+  .ag-status-dot,
+  .ag-offer-option,
+  .ag-status-action,
+  .chat-runtime {
+    animation: none !important;
+    transition: none !important;
+  }
+}

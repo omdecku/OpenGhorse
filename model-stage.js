@@ -279,7 +279,7 @@ class ModelStage {
  }
 
  canMulti() {
-  return !window.openghost?.quick && !!this.chat.isPlainChat?.() && !!window.MultiChat && (this.settings.models?.length || 0) >= 2;
+  return !window.openghost?.quick && !this.chat.isAntigravity?.(this.chat.active) && !!this.chat.isPlainChat?.() && !!window.MultiChat && (this.settings.models?.length || 0) >= 2;
  }
 
  selectedModelIds() {
@@ -308,6 +308,13 @@ class ModelStage {
  }
 
  sync() {
+  if (this.chat.isAntigravity?.(this.chat.active)) {
+   this.button.setAttribute('label', I18n.t('ag.name'));
+   this.button.toggleAttribute('disabled', true);
+   this.button.title = '';
+   if (this.state === 'open' || this.state === 'confirm') this.cancel();
+   return;
+  }
   const locked = this.chat.busy, name = this.name(this.chat.model);
   this.button.setAttribute('label', name ? I18n.t('model.current', { name }) : I18n.t('model.none'));
   // While the menu is out the button's name waits for the one that flies home into it (close).
@@ -1125,6 +1132,7 @@ class ModelStage {
 
  open(keyboard = false, { keepMode = false } = {}) {
   if (this.state !== 'closed' || this.chat.busy) return;
+  if (this.chat.isAntigravity?.(this.chat.active)) return;
   if (!keepMode) { this.pickMode = 'single'; this.targetSlot = ''; this.anchorEl = null; }
   this.anchorX = null;
   this.lockedProvRight = null;
