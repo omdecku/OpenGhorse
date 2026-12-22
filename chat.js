@@ -1355,7 +1355,7 @@ class Chat {
   return this.saveSlots(conv, next);
  }
 
- replaceModelSlot(slotId, id) {
+ replaceModelSlot(slotId, id, effort = '') {
   const conv = this.active;
   if (!conv || conv.turn || conv.locked || !this.isPlainChat(conv)) return false;
   const slots = this.slotsOf(conv);
@@ -1363,7 +1363,7 @@ class Chat {
   if (idx < 0) return false;
   const resolved = this.settings.resolve(id);
   if (!resolved || slots[idx].model === resolved) return true;
-  const cfg = this.settings.configFor(resolved, slots[idx].effort);
+  const cfg = this.settings.configFor(resolved, effort || slots[idx].effort);
   slots[idx] = { id: slotId, model: cfg.id, effort: cfg.effort, speed: cfg.fast && slots[idx].speed === 'fast' ? 'fast' : 'standard' };
   // Model changed in this slot: invalidate prompt cache seam & re-estimate token count for the new model's window.
   conv.slotState?.delete(slotId);
@@ -1424,17 +1424,17 @@ class Chat {
   if (!target || !target.parts.includes(button.closest('.message')?.__entry)) return;
   MultiChat.dealSign(button);
   const from = target.parts.findLast(part => part.model)?.model || this.modelOf(conv);
-  this.onSecondOpinion?.(button, id => this.secondOpinion(conv, id), from);
+  this.onSecondOpinion?.(button, (id, effort) => this.secondOpinion(conv, id, effort), from);
  }
 
  // The reply becomes the first card of a turn of two; the model picked writes the second beside it, to the same
  // message. Choose keeps one of them, as after any comparison.
- secondOpinion(conv, modelId) {
+ secondOpinion(conv, modelId, effort = '') {
   const target = this.secondTarget(conv);
   if (!target || this.active !== conv || !modelId) return false;
   const { user: userEntry, parts } = target;
   const own = this.config(conv);
-  const slotB = { model: this.settings.resolve(modelId), effort: own.effort, speed: own.speed };
+  const slotB = { model: this.settings.resolve(modelId), effort: effort || own.effort, speed: own.speed };
   const cfgB = this.slotConfig(conv, slotB);
   if (!cfgB.ready) { this.settings.open(I18n.t('settings.key.needed'), cfgB.provider); return false; }
   const els = [...conv.list.children].filter(el => parts.includes(el.__entry));

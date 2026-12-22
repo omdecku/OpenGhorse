@@ -238,6 +238,89 @@ confirming.accept();
 check('Confirming a switch to a pinned model forwards its effort to switchModel',
  JSON.stringify(confirmCalls) === JSON.stringify([['openai:gpt-5.4', 'high']]) && confirming.accepting === true && confirming.closed === true);
 
+// Replace and Compare pick paths forward the pinned effort to the final configuration.
+const pickCalls = [];
+const replacing = Object.create(ModelStage.prototype);
+Object.assign(replacing, {
+ pickMode: 'replace', targetSlot: 'slot-low',
+ chat: { replaceModelSlot: (slot, id, effort) => pickCalls.push(['replace', slot, id, effort]) },
+ close() {},
+});
+replacing.pick({ dataset: { model: 'openai:gpt-5.4', effort: 'high' } });
+const comparing = Object.create(ModelStage.prototype);
+Object.assign(comparing, {
+ pickMode: 'second', secondFrom: 'deepseek:deepseek-chat',
+ secondPick: (id, effort) => pickCalls.push(['compare', id, effort]),
+ close() {},
+});
+comparing.pick({ dataset: { model: 'anthropic:claude-sonnet', effort: 'high' } });
+check('Replace and Compare picks forward pinned effort',
+ JSON.stringify(pickCalls) === JSON.stringify([['replace', 'slot-low', 'openai:gpt-5.4', 'high'], ['compare', 'anthropic:claude-sonnet', 'high']]),
+ JSON.stringify(pickCalls));
+
+// Real Chat configuration paths for two providers: a pinned High must survive Replace slot and Compare with.
+const c2 = {
+ window: {}, console, setTimeout, clearTimeout, AbortController, DOMException,
+ I18n: { t: key => key, has: () => false }, Skills: { blocks: () => '' }, Usage: { parts: () => null }, Providers: {},
+ localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+};
+c2.window.window = c2.window;
+vm.createContext(c2);
+vm.runInContext(read('chat.js'), c2);
+const Chat2 = c2.window.Chat;
+const effortSettings = {
+ resolve: id => id,
+ find: id => ({ name: id }),
+ configFor: (id, effort) => ({ id, name: id, provider: String(id).split(':')[0], effort: effort || 'low', speed: 'standard', ready: true, fast: false }),
+ open() {},
+};
+const pins = ['openai:gpt-5.4', 'deepseek:deepseek-chat'];
+for (const id of pins) {
+ const conv = { id: 'replace', record: { kind: 'chat', models: [] }, locked: false, turn: null, slots: [{ id: 'slot-low', model: 'x:other', effort: 'low', speed: 'standard' }] };
+ const chat2 = Object.create(Chat2.prototype);
+ Object.assign(chat2, {
+  settings: effortSettings, active: conv,
+  isPlainChat: () => true,
+  slotsOf: () => conv.slots,
+  saveSlots: (c, slots) => { c.saved = slots; return true; },
+  onChange() {},
+ });
+ check(`Replace slot keeps pinned High effort for ${effortSettings.configFor(id).provider}`,
+  chat2.replaceModelSlot('slot-low', id, 'high') && conv.saved[0].model === id && conv.saved[0].effort === 'high',
+  JSON.stringify(conv.saved));
+}
+for (const id of pins) {
+ const userEntry = { role: 'user', content: 'Question' };
+ const part = { role: 'assistant', content: 'Answer', model: 'x:old', steps: [], turn: 't1', at: 1 };
+ const el = makeEl('div');
+ el.__entry = part;
+ el.querySelector = sel => sel === '.message-content' ? { getBoundingClientRect: () => ({}) } : null;
+ el.replaceWith = () => {};
+ el.remove = () => {};
+ const conv = { id: 'compare', record: { kind: 'chat' }, messages: [userEntry, part], list: { children: [el] }, locked: false, turn: null };
+ let lane = null;
+ const fakeView = { el: makeEl('div'), resetForRetry() {}, animateSecond() {} };
+ const chat2 = Object.create(Chat2.prototype);
+ Object.assign(chat2, {
+  settings: effortSettings, active: conv, nodes: new Map(),
+  isPlainChat: () => true, slotsOf: () => [], pendingMulti: () => false,
+  config: () => ({ id: 'x:old', effort: 'low', speed: 'standard', ready: true }),
+  begin: () => ({}), save() {}, onChange() {}, endMulti() {},
+  runSlotLane: (c, turn, entry, view, slotB, respB) => { lane = { slotB, respB }; return Promise.resolve(); },
+  onChange() {},
+ });
+ c2.window.MultiChat = c2.MultiChat = {
+  MAX_MODELS: 4,
+  makeSlotId: existing => `slot-${existing.length + 1}`,
+  MultiTurnView: function (opts) { Object.assign(this, { el: fakeView.el, resetForRetry: fakeView.resetForRetry, animateSecond: fakeView.animateSecond }); },
+ };
+ check(`Compare with keeps pinned High effort for ${effortSettings.configFor(id).provider}`,
+  chat2.secondOpinion(conv, id, 'high') && lane?.slotB.model === id && lane.slotB.effort === 'high' && lane.respB.effort === 'high',
+  JSON.stringify(lane?.slotB));
+}
+delete c2.window.MultiChat;
+delete c2.MultiChat;
+
 // Picking the already-active pinned model with an explicit effort still updates effort.
 calls.length = 0;
 stage.open();
