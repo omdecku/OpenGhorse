@@ -79,7 +79,7 @@ The same code builds on macOS and Linux on those systems:
 
 `npm start` runs the app from the source tree without installing it. A packaged Windows build can be tested from `dist/win-unpacked/OpenGhost.exe`.
 
-The fork also keeps upstream's GitHub Actions build workflow for `release-*` branches and manual runs; it builds macOS and Linux artifacts without publishing them.
+The fork has a **Publish Linux release build** GitHub Actions workflow (`workflow_dispatch` with a release tag input) that builds `OpenGhorse-<version>-linux.tar.gz` on `ubuntu-latest`, runs the same package and smoke checks as upstream, and attaches the archive to the release. Prebuilt macOS packages are intentionally not published because unsigned DMGs are blocked by Gatekeeper; macOS can still be built from source manually.
 
 ## Privacy and keys
 
