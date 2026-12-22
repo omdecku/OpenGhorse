@@ -16,6 +16,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { ipcMain, BrowserWindow } = require('electron');
+const PluginsHost = require('./plugins');
 
 const HOME = () => path.join(os.homedir(), 'OpenGhost');
 const FILE = () => path.join(HOME(), 'rules.json');
@@ -212,6 +213,9 @@ async function runHttp(id, handler, input, { cwd }) {
 }
 
 function runHandler(id, handler, input, options) {
+ if (handler?.pluginId && !PluginsHost.hookAllowed(handler.pluginId, handler.pluginRevision)) {
+  return Promise.resolve({ code: null, stdout: '', stderr: '', error: 'The plugin revision is no longer confirmed for hooks' });
+ }
  if (handler?.type === 'http') return runHttp(id, handler, input, options);
  if (handler?.type === 'command' && handler.command) return runCommand(id, handler, input, options);
  return Promise.resolve({ code: null, stdout: '', stderr: '', error: `A ${handler?.type || 'handler'} is not run here` });

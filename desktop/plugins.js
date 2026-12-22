@@ -1551,6 +1551,16 @@ class PluginManager {
   return this.commit(ready.token, { secretsByServer, connectMcp });
  }
 
+ // Whether a plugin hook may run right now: the installed bundle still has exactly the revision the user confirmed.
+ hookAllowed(id, revision = '') {
+  this.ensureLoaded();
+  const entry = this.entries.find(e => e.id === id);
+  if (!entry || entry.enabled === false || !entry.hooksRevision) return false;
+  if (!revision || String(revision) !== entry.hooksRevision) return false;
+  const info = this.inspectInstalled(entry);
+  return info.hooksConfirmed === true && info.revision === entry.hooksRevision && !!info.hookEvents?.length;
+ }
+
  async setHooks(id, allow, revision = '') {
   this.ensureLoaded();
   const entry = this.entries.find(e => e.id === id);
@@ -1670,9 +1680,14 @@ function load() {
  manager?.loadFromDisk();
 }
 
+function hookAllowed(id, revision) {
+ return !!manager?.hookAllowed(String(id || ''), String(revision || ''));
+}
+
 module.exports = {
  setup,
  load,
+ hookAllowed,
  PluginManager,
  STARTERS,
  inspectBundle,

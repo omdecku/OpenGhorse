@@ -587,11 +587,20 @@ async function testPluginHooks() {
   const afterApprove = mgr.snapshot().plugins.find(p => p.id === 'hooked-plugin');
   check('plugin hooks: confirmation is bound to the exact installed revision and creates the OpenGhost plugin data folder',
    approved.ok && afterApprove.hooksConfirmed === true && afterApprove.hooksRevision === snap.revision && fs.existsSync(mgr.dataDirOf('hooked-plugin')));
+  check('plugin hooks: the manager allows only the confirmed revision of the installed bundle',
+   mgr.hookAllowed('hooked-plugin', snap.revision) === true && mgr.hookAllowed('hooked-plugin', 'stale-revision') === false
+   && mgr.hookAllowed('hooked-plugin', '') === false && mgr.hookAllowed('other-plugin', snap.revision) === false);
   fs.appendFileSync(path.join(mgr.dirOf('hooked-plugin'), 'skills', 'hooked-skill', 'SKILL.md'), '\nchanged');
   const changed = mgr.snapshot().plugins.find(p => p.id === 'hooked-plugin');
   check('plugin hooks: changing the package revokes confirmation until reviewed again', changed.revision !== snap.revision && changed.hooksConfirmed === false);
+  check('plugin hooks: a changed package on disk is refused before the snapshot is refreshed',
+   mgr.hookAllowed('hooked-plugin', snap.revision) === false && mgr.hookAllowed('hooked-plugin', changed.revision) === false);
+  const reapproved = await mgr.setHooks('hooked-plugin', true, changed.revision);
+  const allowedAgain = mgr.hookAllowed('hooked-plugin', changed.revision);
   const revoked = await mgr.setHooks('hooked-plugin', false);
-  check('plugin hooks: turning hooks off clears consent', revoked.ok === true && revoked.plugin.hooksConfirmed === false && revoked.plugin.hooksRevision === '');
+  check('plugin hooks: turning hooks off clears consent and stops allowing the revision',
+   reapproved.ok === true && allowedAgain === true && revoked.ok === true && revoked.plugin.hooksConfirmed === false
+   && revoked.plugin.hooksRevision === '' && mgr.hookAllowed('hooked-plugin', changed.revision) === false);
   const drules = read('desktop/rules.js'), preload = read('desktop/preload.js');
   check('plugin hooks: main strips inherited config dirs and gives confirmed hooks only OpenGhost private storage',
    drules.includes('CLAUDE_CONFIG_DIR') && drules.includes('XDG_CONFIG_HOME') && drules.includes('PLUGIN_DATA: store') && drules.includes('pluginEnv(handler)') && preload.includes('setHooks:'));

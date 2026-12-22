@@ -192,6 +192,8 @@ check('inFolder reads either slash and any case', R.OPS.inFolder('c:/users/m/one
 
  const pImport2 = plain(R.importClaude({ SessionStart: [{ hooks: [{ type: 'command', command: 'node a.js' }, { type: 'prompt', prompt: 'ask' }] }] }, { plugin: 'ponytail', root: 'C:/p', profile: 'codex', dataDir: 'C:/data' }));
  check('plugin hooks: importClaude copies profile and private data only onto runnable handlers', [pImport2[0].then[0].pluginProfile, pImport2[0].then[0].pluginData, pImport2[1].then[0].pluginProfile, pImport2[1].then[0].pluginData], ['codex', 'C:/data', undefined, undefined]);
+ check('plugin hooks: runnable handlers carry the plugin id and confirmed revision for the main process',
+  [pImport2[0].then[0].pluginId, pImport2[0].then[0].pluginRevision, pImport2[1].then[0].pluginId], ['ponytail', '', undefined]);
 
  const ctx = { cwd: 'C:/work/site', chat: 'c1', config: { id: 'opencode-go:deepseek-v4.1-flash', provider: 'opencode-go', api: 'deepseek-v4.1-flash' } };
  snapshot = snapshotWith({ hooksConfirmed: false });
@@ -203,6 +205,7 @@ check('inFolder reads either slash and any case', R.OPS.inFolder('c:/users/m/one
  check('plugin hooks: SessionStart runs once with CLAUDE_PLUGIN_ROOT, project dir untouched, raw stdout becomes context',
   [calls.length, calls[0]?.handler.command, calls[0]?.options.env.CLAUDE_PLUGIN_ROOT, calls[0]?.options.cwd, calls[0]?.input.hook_event_name, calls[0]?.input.source, started?.context],
   [1, 'node activate.js', 'C:/u/OpenGhost/plugins/ponytail', 'C:/work/site', 'SessionStart', 'startup', ['# Ponytail\nBe lazy.']]);
+ check('plugin hooks: the live snapshot revision travels with the handler', [calls[0]?.handler.pluginId, calls[0]?.handler.pluginRevision], ['ponytail', 'rev-1']);
  check('plugin hooks: codex profile gets OpenGhost private storage, never a foreign config dir',
   [calls[0]?.options.env.PLUGIN_DATA, calls[0]?.options.env.XDG_CONFIG_HOME, calls[0]?.options.env.CLAUDE_CONFIG_DIR],
   ['C:/u/OpenGhost/plugin-data/ponytail', 'C:/u/OpenGhost/plugin-data/ponytail', 'C:/u/OpenGhost/plugin-data/ponytail']);
@@ -242,6 +245,41 @@ check('inFolder reads either slash and any case', R.OPS.inFolder('c:/users/m/one
  check('plugin hook answers keep only context, never block, stop, allow or rewrite',
   [risky?.context, risky?.shown, risky?.decision, risky?.block, risky?.stop, risky?.input, risky?.output],
   [['ctx only'], ['note'], null, false, false, null, null]);
+
+ // Main-process runHandler: the launching side asks the plugin state provider right before a hook runs, and a hook
+ // whose confirmed revision no longer matches never reaches a launcher. No real command is spawned.
+ const mainExports = {};
+ const mainSpawned = [], hookChecks = [], allowedHooks = new Set();
+ const fakeRequire = name => {
+  if (name === 'electron') return { ipcMain: { handle: () => {} }, BrowserWindow: { getAllWindows: () => [] } };
+  if (name === './plugins') return { hookAllowed: (id, revision) => { hookChecks.push([id, revision]); return allowedHooks.has(`${id}@${revision}`); } };
+  if (name === 'node:child_process') return {
+   spawn: (exe, args) => {
+    mainSpawned.push([exe, args]);
+    return {
+     pid: 42, exitCode: null, stdout: { setEncoding() {}, on() {} }, stderr: { setEncoding() {}, on() {} },
+     stdin: { on() {}, end() {} },
+     on(event, fn) { if (event === 'close') setImmediate(() => fn(0)); },
+    };
+   },
+  };
+  return require(name);
+ };
+ const mainBox = {
+  module: { exports: mainExports }, exports: mainExports, require: fakeRequire, process, console, Buffer,
+  setTimeout, clearTimeout, setImmediate, AbortController, fetch: () => Promise.reject(new Error('not used')),
+ };
+ vm.createContext(mainBox);
+ vm.runInContext(`(function (exports, require, module) {\n${fs.readFileSync(path.join(root, 'desktop', 'rules.js'), 'utf8')}\n})`, mainBox)(mainExports, fakeRequire, mainBox.module);
+ const mainRules = mainBox.module.exports;
+ const refused = await mainRules.runHandler('r-refused', { type: 'command', command: 'node activate.js', pluginId: 'demo-tool', pluginRevision: 'rev-1' }, {}, { cwd: process.cwd() });
+ check('plugin hooks: main refuses an unconfirmed or stale revision before any spawn or fetch', [refused.code, /no longer confirmed/.test(refused.error), mainSpawned.length, hookChecks.at(-1)], [null, true, 0, ['demo-tool', 'rev-1']]);
+ allowedHooks.add('demo-tool@rev-1');
+ const allowed = await mainRules.runHandler('r-allowed', { type: 'command', pluginId: 'demo-tool', pluginRevision: 'rev-1', command: 'node', args: ['activate.js'] }, {}, { cwd: process.cwd() });
+ const plainRun = await mainRules.runHandler('r-plain', { type: 'command', command: 'node', args: ['plain.js'] }, {}, { cwd: process.cwd() });
+ check('plugin hooks: main runs a confirmed plugin revision and ordinary rules through the launcher',
+  [allowed.code, plainRun.code, mainSpawned.length, hookChecks.filter(([id]) => id === 'demo-tool').length, hookChecks.some(([id]) => id === 'demo-tool' && id === 'plain')], [0, 0, 2, 2, false]);
+ check('plugin hooks: a handler without a plugin id never consults plugin state', [...new Set(hookChecks.map(([id]) => id))], ['demo-tool']);
 
  const failed = results.filter(item => !item.pass);
  for (const item of failed) console.log(`FAIL ${item.name}\n  actual:   ${JSON.stringify(item.actual)}\n  expected: ${JSON.stringify(item.expected)}`);
