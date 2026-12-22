@@ -77,7 +77,7 @@ function editRows(args) {
  return { rows: all.slice(0, MOST.rows), more: Math.max(0, all.length - MOST.rows) };
 }
 
-const failed = output => /^Error\b/.test(output) || /^Exit code (?!0\b)/.test(output);
+const failed = output => /^Error:/.test(output) || /^Exit code (?!0\b)/.test(output);
 
 // The steps of one turn, in the order the model made them, from every assistant part that carries its id. The whole
 // turn is gathered so a call at the end is paired with its result before the display limit is applied.
@@ -97,7 +97,7 @@ function collect(messages, turnId) {
 // its label (AgentLine.deed), arguments, paired result and, for an edit, its changed lines. `native` is never touched.
 function rows(steps, cwd = '') {
  const list = Array.isArray(steps) ? steps : [], results = new Map();
- for (const step of list) if (step?.role === 'tool' && typeof step.tool_call_id === 'string') results.set(step.tool_call_id, textOf(step.content));
+ for (const step of list) if (step?.role === 'tool' && typeof step.tool_call_id === 'string') results.set(step.tool_call_id, { text: textOf(step.content), failed: typeof step.failed === 'boolean' ? step.failed : null });
  const out = [];
  for (const step of list) {
   if (!step || step.role !== 'assistant') continue;
@@ -110,11 +110,12 @@ function rows(steps, cwd = '') {
    const deed = AgentLine.deed(name, args, cwd, null);
    if (!deed) continue;
    const id = typeof call.id === 'string' ? call.id : '';
-   const answered = !!id && results.has(id), output = answered ? results.get(id) : '';
+   const answered = !!id && results.has(id), result = answered ? results.get(id) : null, output = result?.text || '';
+   const isError = answered && (result.failed ?? failed(output));
    const diff = name === 'edit_file' ? editRows(args) : null;
    out.push({
     kind: 'tool', name, id, verb: deed.verb, what: deed.what,
-    status: answered ? (failed(output) ? 'error' : 'ok') : 'pending',
+    status: answered ? (isError ? 'error' : 'ok') : 'pending',
     args: argText(name, args, read.raw),
     result: answered ? (name === AgentTools.shell ? headTail(output) : cut(output)) : '',
     diff: diff?.rows || [], diffMore: diff?.more || 0,

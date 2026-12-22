@@ -3267,11 +3267,13 @@ class Chat {
    let told = false;
    if (calls.length && this.prepareHelperBatch) await this.prepareHelperBatch(conv, turn, calls);
    for (const call of calls) {
+    const outcome = {};
     const result = turn.controller.signal.aborted ? TOOL_NOTES.cancelled
      : this.heldForMessage(turn, call.function.name) ? TOOL_NOTES.notDone
-     : await this.useTool(conv, turn, part.view, call);
+     : await this.useTool(conv, turn, part.view, call, outcome);
     const output = await this.ruleAfter(conv, turn, turn.ruleSteps?.get(call.id), typeof result === 'string' ? result : result.text);
-    part.entry.steps.push({ role: 'tool', tool_call_id: call.id, content: output });
+    const failed = outcome.failed ?? (/^Error:/.test(output) || /^Exit code (?!0\b)/.test(output));
+    part.entry.steps.push({ role: 'tool', tool_call_id: call.id, content: output, failed });
     this.syncWorkLog(conv, turn);
     conv.tokens += Math.ceil(output.length / CONTEXT.chars);
     if (this.proveStep(conv, call.function.name, call.function.arguments, output)) turn.work = (turn.work || 0) + 1;
@@ -3743,11 +3745,13 @@ class Chat {
     finish = stopReason || 'stop';
     const images = [];
     for (const call of calls) {
+     const outcome = {};
      const res = controller.signal.aborted
       ? TOOL_NOTES.cancelled
-      : await this.useSlotTool(conv, turn, lane, call);
+      : await this.useSlotTool(conv, turn, lane, call, outcome);
      const output = typeof res === 'string' ? res : res.text;
-     resp.steps.push({ role: 'tool', tool_call_id: call.id, content: output });
+     const failed = outcome.failed ?? (/^Error:/.test(output) || /^Exit code (?!0\b)/.test(output));
+     resp.steps.push({ role: 'tool', tool_call_id: call.id, content: output, failed });
      state.tokens += Math.ceil(output.length / CONTEXT.chars);
      if (res?.images?.length) images.push(...res.images);
     }
@@ -4057,7 +4061,7 @@ class Chat {
  // - `web_search` and `fetch_url` run concurrently with per-lane abort signals.
  // - Mutating app stores (`memory`, `notepad`, `calendar`, `routine`) serialize through `turn.toolLock`
  //   and deduplicate identical writes in the same turn so 3 models never create 3 duplicate memories/notes.
- async useSlotTool(conv, turn, lane, call) {
+ async useSlotTool(conv, turn, lane, call, outcome = null) {
   const name = call.function.name, cwd = this.cwd(conv);
   let args;
   try {
@@ -4071,8 +4075,8 @@ class Chat {
    const id = lane.tool = `${conv.id}-${lane.slot.id}-${++this.tools}`;
    lane.toolName = name;
    const stopped = new Promise(resolve => lane.controller.signal.addEventListener('abort', () => resolve(TOOL_NOTES.cancelled), { once: true }));
-   try { return await Promise.race([AgentTools.run(name, args, { id, cwd }), stopped]); }
-   catch (error) { return `Error: ${error.message}`; }
+   try { return await Promise.race([AgentTools.run(name, args, { id, cwd, outcome }), stopped]); }
+   catch (error) { if (outcome) outcome.failed = true; return `Error: ${error.message}`; }
    finally { lane.tool = ''; lane.toolName = ''; }
   }
   if (name === 'ask_user') {
@@ -4712,7 +4716,7 @@ class Chat {
   if (!step || !window.Rules || typeof output !== 'string') return output;
   const notes = step.notes ? `\n\n${step.notes}` : '';
   if (output === TOOL_NOTES.cancelled || UNDONE.has(output)) return output + notes;
-  const failed = /^Error\b/.test(output) || /^Exit code (?!0\b)/.test(output);
+  const failed = /^Error:/.test(output) || /^Exit code (?!0\b)/.test(output);
   const facts = this.stepFacts(step.name, step.args, step);
   const shell = /^(Bash|PowerShell)$/.test(facts.tool_name);
   facts.extra = failed
@@ -4835,7 +4839,7 @@ class Chat {
   this.rules(conv, turn, 'Notification', { extra: { message: String(message || ''), notification_type: type, title: 'OpenGhost' }, notification_type: type, message: String(message || '') }).catch(() => {});
  }
 
- async useTool(conv, turn, view, call) {
+ async useTool(conv, turn, view, call, outcome = null) {
   const name = call.function.name, cwd = this.cwd(conv);
   let args;
   try {
@@ -4855,8 +4859,8 @@ class Chat {
    const id = turn.tool = `${conv.id}-${++this.tools}`;
    turn.toolName = name;
    const stopped = new Promise(resolve => turn.controller.signal.addEventListener('abort', () => resolve(TOOL_NOTES.cancelled), { once: true }));
-   try { return await Promise.race([AgentTools.run(name, args, { id, cwd }), stopped]); }
-   catch (error) { return `Error: ${error.message}`; }
+   try { return await Promise.race([AgentTools.run(name, args, { id, cwd, outcome }), stopped]); }
+   catch (error) { if (outcome) outcome.failed = true; return `Error: ${error.message}`; }
    finally { turn.tool = ''; turn.toolName = ''; }
   }
   // The notepad is the app's own: nothing on the computer changes, so it never waits for approval. Nor do routines:
@@ -4986,9 +4990,9 @@ class Chat {
    }
   });
   try {
-   if (shared) return await this.runShared(conv, turn, view, { name, args, id, cwd, apart, shared, stopped });
+   if (shared) return await this.runShared(conv, turn, view, { name, args, id, cwd, apart, shared, stopped, outcome });
    if (!handed) {
-    const running = AgentTools.run(name, args, { id, cwd, apart, panel });
+    const running = AgentTools.run(name, args, { id, cwd, apart, panel, outcome });
     const done = await Promise.race([running, stopped]);
     if (done === TOOL_NOTES.cut && goesOn(name)) return this.keepRunning(conv, { id, name, args, running });
     // A change made to a file is shown a moment under the ghost's line, then folds away (agent-line.js).
@@ -5008,7 +5012,7 @@ class Chat {
    }
    for (;;) {
     const snapId = turn.tool = `${conv.id}-${++this.tools}`;
-    const now = await Promise.race([AgentTools.run('browser_snapshot', {}, { id: snapId, cwd, apart, panel }), stopped]);
+    const now = await Promise.race([AgentTools.run('browser_snapshot', {}, { id: snapId, cwd, apart, panel, outcome }), stopped]);
     if (now === TOOL_NOTES.cancelled || now === TOOL_NOTES.cut) return now;
     if (panel?.took(snapId)) {
      const again = await yielded();
@@ -5020,6 +5024,7 @@ class Chat {
     return [handed, detail, now].filter(Boolean).join('\n\n');
    }
   } catch (error) {
+   if (outcome) outcome.failed = true;
    return `Error: ${error.message}`;
   } finally {
    turn.tool = '';
@@ -6202,7 +6207,7 @@ class Chat {
  // A command or git step in a folder that may be shared: installs, builds and git that changes things wait their turn
  // behind another agent's; the files the command changed are this agent's while it works; a server it started is told
  // by its port.
- async runShared(conv, turn, view, { name, args, id, cwd, apart, shared, stopped }) {
+ async runShared(conv, turn, view, { name, args, id, cwd, apart, shared, stopped, outcome = null }) {
   const holder = turn.next || view, releases = [];
   for (const kind of ['build', 'git'].filter(kind => shared[kind])) {
    // A message sent now waits: a command that would wait for another agent's build or git first is not started.
@@ -6221,7 +6226,7 @@ class Chat {
    const peers = Desk.others(conv, cwd).length > 0, planned = this.planWatch(conv);
    const token = peers || planned ? await AgentTools.mark(cwd) : '';
    const before = shared.server ? new Set(await AgentTools.ports()) : null;
-   const running = AgentTools.run(name, args, { id, cwd, apart });
+   const running = AgentTools.run(name, args, { id, cwd, apart, outcome });
    const done = await Promise.race([running, stopped]);
    if (done === TOOL_NOTES.cancelled) return done;
    // Sent a message now, a command goes on in the background, and holds its place at the build or in git till it ends.

@@ -1087,8 +1087,8 @@ function readable(html, url) {
  return title ? `# ${title}\n\n${body}` : body;
 }
 
-function page(result, start) {
- if (result.error) return `Error: ${result.error}`;
+function page(result, start, outcome) {
+ if (result.error) { if (outcome) outcome.failed = true; return `Error: ${result.error}`; }
  const head = `${result.url}${result.status >= 400 ? ` (HTTP ${result.status})` : ''}`;
  if (result.text === null) return `${head}\nThis is ${result.type || 'binary content'} (${result.size}), it can't be read as text.`;
  let text = result.text;
@@ -1229,15 +1229,18 @@ async function media(args, id, cwd) {
  ].join('\n\n');
 }
 
-function format(name, args, result) {
- if (result?.error) return `Error: ${result.error}`;
+function format(name, args, result, outcome) {
+ const mark = failed => { if (outcome) outcome.failed = !!failed; };
+ if (result?.error) { mark(true); return `Error: ${result.error}`; }
  switch (name) {
   case SHELL.tool: {
    const notes = [result.timedOut && `stopped after the ${result.timeout} s timeout`, result.cancelled && 'stopped by the user'].filter(Boolean);
+   mark(String(result.code ?? 'unknown') !== '0');
    return `Exit code ${result.code ?? 'unknown'}${notes.length ? ` (${notes.join(', ')})` : ''}\n${result.output || '(no output)'}`;
   }
   case 'git':
-   if (result.missing) return SHELL.noGit;
+   if (result.missing) { mark(true); return SHELL.noGit; }
+   mark(String(result.code ?? 'unknown') !== '0');
    return `Exit code ${result.code ?? 'unknown'}${result.timedOut ? ' (timed out)' : ''}\n${result.output || '(no output)'}`;
   case 'read_file': {
    if (result.image) return { text: `Image ${result.path}, ${result.width}×${result.height}, ${result.size}. It follows as a picture.`, images: [{ label: result.path, url: result.image }] };
@@ -1302,18 +1305,18 @@ function frames(result) {
  return { text: lines.join('\n'), images: result.frames.map(frame => ({ label: `Frame at ${seconds(frame.time)}`, url: frame.url })) };
 }
 
-async function browser(name, args, id, cwd, apart, panel = null) {
+async function browser(name, args, id, cwd, apart, panel = null, outcome = null) {
  const targetPanel = panel || window.browserPanel;
- if (!targetPanel) return 'Error: the built-in browser is only available in the desktop app';
+ if (!targetPanel) { if (outcome) outcome.failed = true; return 'Error: the built-in browser is only available in the desktop app'; }
  const key = keyOf(apart, targetPanel);
  const context = browserPages.get(key);
  // These fields come from the app's snapshot, never from model- or page-supplied upload arguments.
  const request = name === 'browser_upload' ? { ...args, _page: context?.page || '', _document: context?.document || '' } : args;
  const result = await targetPanel.run(name, request, { id, cwd, apart });
- if (!result || result.error) return `Error: ${result?.error || 'the browser did not answer'}`;
+ if (!result || result.error) { if (outcome) outcome.failed = true; return `Error: ${result?.error || 'the browser did not answer'}`; }
  if (result.refs) { seen.set(key, result.refs); browserPages.set(key, { page: result.page || '', document: result.document || '' }); }
  if (result.image) return { text: result.text, images: [{ label: 'Screenshot of the built-in browser', url: result.image }] };
- if (result.html !== undefined) return page({ url: result.url, status: 200, type: 'text/html', text: result.html }, args.start);
+ if (result.html !== undefined) return page({ url: result.url, status: 200, type: 'text/html', text: result.html }, args.start, outcome);
  const tabs = name === 'browser_tabs' ? '' : targetPanel.tabsLine(apart);
  return tabs ? `${tabs}\n${result.text}` : result.text;
 }
@@ -1364,15 +1367,20 @@ window.AgentTools = {
  },
  ports: () => bridge?.ports ? bridge.ports().catch(() => []) : Promise.resolve([]),
  // `apart`: the agent works in a browser tab of its own (a mini chat's).
- async run(name, args, { id, cwd, apart = null, panel = null }) {
-  if (window.MCP?.isTool?.(name)) return window.MCP.call(id, name, args);
-  if (!bridge) return 'Error: tools are only available in the desktop app';
-  if (name.startsWith('browser_')) return browser(name, args, id, cwd, apart, panel);
-  if (name === 'web_search') return search(args.query, id, cwd);
-  if (name === 'find_media') return media(args, id, cwd);
+ async run(name, args, { id, cwd, apart = null, panel = null, outcome = null }) {
+  if (outcome) outcome.failed = false;
+  if (window.MCP?.isTool?.(name)) {
+   const out = await window.MCP.call(id, name, args);
+   if (outcome) outcome.failed = typeof out === 'string' ? /^Error: /.test(out) : out?.failed === true;
+   return out;
+  }
+  if (!bridge) { if (outcome) outcome.failed = true; return 'Error: tools are only available in the desktop app'; }
+  if (name.startsWith('browser_')) return browser(name, args, id, cwd, apart, panel, outcome);
+  if (name === 'web_search') { const out = await search(args.query, id, cwd); if (outcome) outcome.failed = /^Error: /.test(out); return out; }
+  if (name === 'find_media') { const out = await media(args, id, cwd); if (outcome) outcome.failed = /^Error: /.test(out); return out; }
   const payload = name === 'write_office' ? { ...(args || {}), lang: args?.lang || window.I18n?.lang || 'en' } : args;
   const result = await bridge.run(id, name, payload, cwd);
-  return name === 'fetch_url' ? page(result, args.start) : format(name, args, result);
+  return name === 'fetch_url' ? page(result, args.start, outcome) : format(name, args, result, outcome);
  },
  // The agent does not wait for this command any more: its time to wait no longer ends it (desktop/tools.js).
  background(id) {

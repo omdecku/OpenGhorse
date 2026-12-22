@@ -108,15 +108,30 @@ const noReasoning = WorkLog.rows([assistant('', [], { native: [{ type: 'thinking
 check('A step with only native reasoning gives no thought row', noReasoning.length === 0 && !JSON.stringify(noReasoning).includes('ENCRYPTED-ONLY'));
 check('Reasoning is localised and cut when long', WorkLog.rows([assistant('x'.repeat(2500))])[0].text === `${'x'.repeat(2000)}\n${t('work.more', { n: 500 })}`);
 
-// Status from the paired result.
+// Status from the paired result: the execution status is kept apart from the text the user read.
+const withStatus = (id, content, failed) => ({ role: 'tool', tool_call_id: id, content, failed });
 const statuses = WorkLog.rows([
- assistant('', [call('e1', 'run_bash', { command: 'false' }), call('e2', 'read_file', { path: 'gone.txt' }), call('p1', 'read_file', { path: 'wait.txt' })]),
+ assistant('', [
+  call('e1', 'run_bash', { command: 'false' }), call('e2', 'read_file', { path: 'gone.txt' }),
+  call('e3', 'read_file', { path: 'guide.md' }), call('e4', 'read_file', { path: 'banner.txt' }),
+  call('e5', 'read_file', { path: 'partial.md' }), call('e6', 'read_file', { path: 'old-guide.md' }),
+  call('e7', 'read_file', { path: 'old-gone.txt' }), call('p1', 'read_file', { path: 'wait.txt' }),
+ ]),
  result('e1', 'Exit code 2\nboom'),
  result('e2', 'Error: no such file'),
+ withStatus('e3', 'Error handling guide\n1. Restart the app', false),
+ withStatus('e4', 'Error: written by the file itself', false),
+ withStatus('e5', 'partial output', true),
+ result('e6', 'Error handling guide'),
+ result('e7', 'Error: no such file'),
 ], '');
 check('A failed exit code marks its step failed', statuses[0].status === 'error' && statuses[0].result.includes('Exit code 2'));
 check('An error result marks its step failed', statuses[1].status === 'error');
-check('A call without a result stays pending with no output', statuses[2].status === 'pending' && statuses[2].result === '');
+check('A successful read of a guide beginning with Error stays ok beside the missing file', statuses[2].status === 'ok' && statuses[2].result.startsWith('Error handling guide'));
+check('A file whose own text begins with Error: is not marked failed', statuses[3].status === 'ok');
+check('A recorded failure is read from the status, not only the text', statuses[4].status === 'error');
+check('Old results without a status still tell a guide from a missing file', statuses[5].status === 'ok' && statuses[6].status === 'error');
+check('A call without a result stays pending with no output', statuses[7].status === 'pending' && statuses[7].result === '');
 
 // Malformed arguments, unknown tools and missing calls do not break the log.
 const messy = WorkLog.rows([
