@@ -68,6 +68,25 @@ async function main() {
  check('An unknown canonical temp path asks',
   unknownTemp.needsApproval(unknownTemp.shell, { command: 'Remove-Item C:\\Users\\me\\AppData\\Local\\Temp\\og-cache -Recurse' }, { mode: 'auto', cwd }) &&
   unknownTemp.needsApproval('write_file', { path: 'C:\\Users\\me\\AppData\\Local\\Temp\\x.txt', content: 'x' }, { mode: 'auto', cwd }));
+ check('An unknown canonical project path asks',
+  unknownTemp.needsApproval('write_file', { path: 'out.txt', content: 'x' }, { mode: 'auto', cwd }) &&
+  unknownTemp.needsApproval(unknownTemp.shell, { command: 'Set-Content out.txt hi' }, { mode: 'auto', cwd }));
+ const linkedProject = tools('win32', { links: { 'C:\\project\\jump': 'C:\\Users\\me\\outside' } });
+ check('A junction inside the project that resolves outside asks',
+  linkedProject.needsApproval('write_file', { path: 'jump\\x.txt', content: 'x' }, { mode: 'auto', cwd }) &&
+  linkedProject.needsApproval(linkedProject.shell, { command: 'Set-Content C:\\project\\jump\\x.txt hi' }, { mode: 'auto', cwd }));
+ const inward = tools('win32', { links: { 'C:\\Users\\me\\link': 'C:\\project' } });
+ check('A junction outside the project that resolves inside runs',
+  !inward.needsApproval('write_file', { path: 'C:\\Users\\me\\link\\x.txt', content: 'x' }, { mode: 'auto', cwd }));
+ const linkedGit = tools('win32', { links: { 'C:\\project\\shortcut': 'C:\\project\\.git' } });
+ check('A junction inside the project to .git still asks',
+  linkedGit.needsApproval('write_file', { path: 'shortcut\\config', content: 'x' }, { mode: 'auto', cwd }));
+ check('Writing or deleting a workspace root itself asks',
+  auto('write_file', { path: '.', content: 'x' }) && auto('write_file', { path: 'C:\\Users\\me\\AppData\\Local\\Temp', content: 'x' }) &&
+  shell('Remove-Item C:\\Users\\me\\AppData\\Local\\Temp -Recurse') && shell('Remove-Item $env:TEMP -Recurse'));
+ check('Canonical project classification keeps a junction out of the project rule',
+  linkedProject.approvalRule('write_file', { path: 'jump\\x.txt' }, { cwd }).key === linkedProject.approvalRule('write_file', { path: 'C:\\Users\\me\\outside\\x.txt' }, { cwd }).key &&
+  linkedProject.approvalRule('write_file', { path: 'jump\\x.txt' }, { cwd }).key !== linkedProject.approvalRule('write_file', { path: 'a.txt' }, { cwd }).key);
 
  // --- Shell: deletions are judged by their targets ---
  check('Deleting build output inside the project runs', !shell('Remove-Item build -Recurse -Force'));
@@ -113,6 +132,7 @@ async function main() {
  check('linux: deleting build output in the project runs', !uauto('rm -rf ./build'));
  check('linux: a parent hop staying in the project runs', !uauto('touch sub/../x.txt'));
  check('linux: deleting the project root asks', uauto('rm -rf .'));
+ check('linux: deleting /tmp itself asks', uauto('rm -rf /tmp'));
  check('linux: deleting the home folder asks', uauto('rm -rf ~/data'));
  check('linux: deleting outside the project asks', uauto('rm -rf /home/u/other'));
  check('linux: writing to /etc asks', uauto('echo hi > /etc/hosts'));

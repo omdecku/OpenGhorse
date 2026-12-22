@@ -13,7 +13,12 @@ const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringi
 
 async function main() {
  const refs = { 1: 'link "More results"', 2: 'button "Buy now"', 3: 'button "Send"', 4: 'button "Удалить"', 5: 'combobox "Sort"', 6: 'button "Confirm"' };
- const c = { window: { openghost: { platform: 'win32', tools: {} }, browserPanel: {
+ const canonicalPath = (file, cwd) => {
+  const text = String(file ?? '').trim().replace(/^['"]|['"]$/g, '');
+  if (/^(?:~|\$HOME\b|\$\{HOME\}|$env:|%[A-Za-z_]+%)/i.test(text)) return null;
+  return path.win32.normalize(path.win32.isAbsolute(text) ? text : path.win32.resolve(cwd || 'C:\\project', text));
+ };
+ const c = { window: { openghost: { platform: 'win32', tools: { tempRoots: () => [], canonicalPath } }, browserPanel: {
   run: async () => ({ text: 'Page: Fixture\nURL: https://fixture.invalid/', refs }), tabsLine: () => '',
   drive() {}, userHolds: () => false, took: () => false,
  } }, console, AbortController, DOMException, setTimeout, clearTimeout, TextEncoder, TextDecoder, Uint8Array, btoa, atob,

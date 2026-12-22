@@ -428,6 +428,7 @@ function riskyGit(args) {
  return rest.some(arg => arg === '--force' || arg === '-f');
 }
 
+<<<<<<< HEAD
 // Commands that stay in POSIX_READS for badge display, or can write via flags/programs inside quotes, still wait for
 // approval when touching outside the project folder.
 const READ_ONLY_UNSAFE = [
@@ -438,12 +439,9 @@ const READ_ONLY_UNSAFE = [
 ];
 const SAFE_DEV = /\/dev\/(null|stdout|stderr|tty)\b/g;
 
-// The folders Auto treats as the workspace: the project and the computer's real temp folder, where builds, caches and
-// scratch files live. Antigravity Auto and Codex's workspace-write sandbox allow temp too, but only after the final path
-// resolves inside the roots main reports; a temp-looking string, a `..` escape or a link out of temp still asks.
-const TEMP_WINDOWS = /(^|[\\/])AppData[\\/]Local[\\/]Temp(?=[\\/]|$)/i;
-const TEMP_HINT = WINDOWS ? TEMP_WINDOWS : /^\/(private\/)?(tmp|var\/folders)(\/|$)/;
-const TEMP_REF = /^(?:\$env:(?:TEMP|TMP)|\$\{env:(?:TEMP|TMP)\}|%TEMP%|%TMP%|\$TMPDIR|\$\{TMPDIR\}|%TMPDIR%|\$env:LOCALAPPDATA[\\/]Temp|%LOCALAPPDATA%[\\/]Temp)(?=[\\/]|$)/i;
+// The folders Auto treats as the workspace: the project root and the computer's real temp roots. Every path-for the
+// project, temp, variables, `..` or links-goes through main's canonical resolver and must land inside one of those
+// roots; a path main cannot resolve is ambiguous and asks.
 const under = (root, target) => target === root || target.startsWith(`${root}${PATHS.sep}`);
 let cachedTempRoots = [];
 function tempRoots() {
@@ -463,33 +461,35 @@ function canonicalPath(file, cwd) {
   return '';
  }
 }
-const inTemp = target => !!target && tempRoots().some(item => under(item, target));
+function rootsOf(cwd) {
+ const project = canonicalPath(cwd, cwd);
+ if (!project) return [];
+ return [project, ...tempRoots().filter(root => root !== project)];
+}
 function withinWorkspace(cwd, path) {
  const raw = String(path ?? '').trim().replace(/^['"]|['"]$/g, '');
  if (!raw) return false;
- if (TEMP_REF.test(raw)) return inTemp(canonicalPath(raw, cwd));
- if (/^(~|\$HOME\b|\$\{HOME\}|\$env:|%[A-Za-z_]+%)/i.test(raw)) return false;
- const full = resolve(cwd, raw);
- if (!full) return false;
- const roots = tempRoots(), normalized = norm(full);
- if (TEMP_HINT.test(full) || roots.some(root => under(root, normalized))) return inTemp(canonicalPath(full, cwd));
- return inside(cwd, full);
+ const target = canonicalPath(raw, cwd);
+ return !!target && rootsOf(cwd).some(root => under(root, target));
 }
 
-// Paths Auto never changes on its own, even inside the project: git metadata and credential folders.
+// Paths Auto never changes on its own, even inside the project: git metadata and credential folders, also when a link
+// inside the project points at them.
 const PROTECTED_PATH = /(^|[\\/])\.(git|ssh|aws|gnupg)([\\/]|$)/i;
 function protectedPath(path, cwd) {
  const raw = String(path ?? '').trim().replace(/^['"]|['"]$/g, '');
  if (!raw) return false;
- return PROTECTED_PATH.test(resolve(cwd, raw) || raw);
+ return PROTECTED_PATH.test(resolve(cwd, raw) || raw) || PROTECTED_PATH.test(canonicalPath(raw, cwd));
 }
 
-// Whether a path names the project root itself or everything in it (`Remove-Item . -Recurse`, `Remove-Item *`).
+// Whether a path names a workspace root itself or everything in it (`Remove-Item . -Recurse`, `Remove-Item *`), for
+// the project and each temp root alike.
 function reachesRoot(cwd, path) {
- const full = resolve(cwd, path);
- if (!full || !cwd) return false;
- const root = norm(cwd), target = norm(full);
- return target === root || target.startsWith(`${root}${PATHS.sep}*`);
+ const raw = String(path ?? '').trim().replace(/^['"]|['"]$/g, '');
+ if (!raw) return false;
+ const target = canonicalPath(raw, cwd);
+ if (!target) return true;
+ return rootsOf(cwd).some(root => target === root || target.startsWith(`${root}${PATHS.sep}*`));
 }
 
 // A token in a command that names a place: absolute, home/env/temp shorthand, relative with .., a slash path, wildcard.
@@ -540,6 +540,7 @@ function riskyShell(command, cwd) {
  if (effect === 'read' && !READ_ONLY_UNSAFE.some(re => re.test(text))) return false;
  const checked = text.replace(SAFE_DEV, '');
  if (OUTSIDE_SHELL.some(re => re.test(checked))) return true;
+ if (!canonicalPath(cwd, cwd)) return true;
  const refs = commandPathRefs(text);
  if (refs.some(ref => protectedPath(ref, cwd))) return true;
  for (const ref of refs) if (!withinWorkspace(cwd, ref)) return true;
@@ -944,7 +945,7 @@ function host(url) {
 
 function browserApproval(name, args, ask, apart, cwd, panel = null) {
  if (name === 'browser_upload') return true; // Full access returned false before this policy; ASK/AUTO approve external transfer.
- if (name === 'browser_screenshot' && args.save_to !== undefined) return ask || !withinWorkspace(cwd, args.save_to) || protectedPath(args.save_to, cwd);
+ if (name === 'browser_screenshot' && args.save_to !== undefined) return ask || !withinWorkspace(cwd, args.save_to) || protectedPath(args.save_to, cwd) || reachesRoot(cwd, args.save_to);
  if (BROWSER_FREE.has(name)) return false;
  if (name === 'browser_tabs') return ask && args.action === 'new' && !!args.url;
  if (ask) return true;
@@ -988,8 +989,8 @@ function needsApproval(name, args, { mode, cwd, attached = [], apart = null, pan
   case 'pdf_pages': return ask && !inside(cwd, args.path || '.') && !attachedFile(pdfs, cwd, args.path);
   case 'list_files': return ask && !inside(cwd, args.path || '.');
   case 'write_file':
-  case 'edit_file': return ask || !withinWorkspace(cwd, args.path) || protectedPath(args.path, cwd);
-  case 'video_frames': return (ask && !inside(cwd, args.path) && !attachedFile(videos, cwd, args.path)) || (!!args.save_to && (ask || !withinWorkspace(cwd, args.save_to) || protectedPath(args.save_to, cwd)));
+  case 'edit_file': return ask || !withinWorkspace(cwd, args.path) || protectedPath(args.path, cwd) || reachesRoot(cwd, args.path);
+  case 'video_frames': return (ask && !inside(cwd, args.path) && !attachedFile(videos, cwd, args.path)) || (!!args.save_to && (ask || !withinWorkspace(cwd, args.save_to) || protectedPath(args.save_to, cwd) || reachesRoot(cwd, args.save_to)));
   case SHELL.tool: return ask || riskyShell(args.command, cwd);
   case 'git': return !readOnlyGit(args.args) && (ask || riskyGit(args.args));
   case 'web_search':
@@ -1045,8 +1046,10 @@ function approvalRule(name, args, { cwd = '', apart = null, panel = null } = {})
  if (name === SHELL.tool) return typeof args.command === 'string' && args.command.trim() ? exact(args.command) : null;
  if (name === 'git') return Array.isArray(args.args) || typeof args.args === 'string' ? exact(args.args) : null;
  if (name === 'write_file' || name === 'edit_file' || (name === 'browser_screenshot' && args.save_to !== undefined)) {
-  const full = pathScope(name === 'browser_screenshot' ? args.save_to : args.path), project = full !== null && (full === folder || full.startsWith(`${folder}${PATHS.sep}`));
-  return full !== null ? rule(JSON.stringify([folder, project ? 'project' : full]), project ? 'files' : 'file') : null;
+  const shown = name === 'browser_screenshot' ? args.save_to : args.path;
+  const full = pathScope(shown), target = canonicalPath(shown, cwd), root = canonicalPath(cwd, cwd);
+  const project = full !== null && !!target && !!root && under(root, target);
+  return full !== null ? rule(JSON.stringify([folder, project ? 'project' : (target || full)]), project ? 'files' : 'file') : null;
  }
  if (name === 'video_frames') {
   if (!args.save_to) return rule();

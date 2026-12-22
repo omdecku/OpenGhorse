@@ -198,6 +198,7 @@ function tempRoots() {
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) continue;
   try {
    const real = fs.realpathSync(dir);
+   if (path.parse(real).root === real) continue;
    if (!out.some(item => pathKey(item) === pathKey(real))) out.push(real);
   } catch {}
  }

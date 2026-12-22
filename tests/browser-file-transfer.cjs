@@ -4,7 +4,9 @@ const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),vm=r
 const root=path.resolve(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8'),temp=fs.mkdtempSync(path.join(os.tmpdir(),'og-browser-files-unit-')),workspace=path.join(temp,'workspace'),profile=path.join(temp,'profile');for(const f of [workspace,profile])fs.mkdirSync(f);
 let count=0;function check(name,value){assert.ok(value,name);count++;console.log('ok  '+name)}
 function frontend(platform='win32',panel=null){
- const c={window:{openghost:{platform,tools:{}},browserPanel:panel},URL,I18n:{t:k=>k},console};vm.createContext(c);vm.runInContext(read('agent-tools.js'),c);return c.window.AgentTools;
+ const P=platform==='win32'?path.win32:path.posix,temp=platform==='win32'?'C:\\Users\\me\\AppData\\Local\\Temp':'/tmp';
+ const canonicalPath=(file,cwd)=>{let text=String(file??'').trim().replace(/^['"]|['"]$/g,'');if(/^\$env:TEMP/i.test(text))text=temp+text.slice(9);if(!P.isAbsolute(text))text=P.resolve(cwd||(platform==='win32'?'C:\\project':'/work'),text);return P.normalize(text);};
+ const c={window:{openghost:{platform,tools:{tempRoots:()=>[temp],canonicalPath}},browserPanel:panel},URL,I18n:{t:k=>k},console};vm.createContext(c);vm.runInContext(read('agent-tools.js'),c);return c.window.AgentTools;
 }
 async function main(){
  const A=frontend(),schema=A.schemas.find(t=>t.function.name==='browser_screenshot').function.parameters;
