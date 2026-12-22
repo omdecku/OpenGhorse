@@ -92,4 +92,36 @@ const notHeader = new Uint8Array(png); notHeader[12] = 0x58;
 check('A PNG without its IHDR first is refused', Notes.pngInfo(notHeader) === null);
 check('Short bytes are refused', Notes.pngInfo(png.slice(0, 20)) === null && Notes.pngInfo(null) === null);
 
+// Draft attachments keep the last note number so annotating the same photo again continues the numbering
+const vm = require('node:vm'), fs = require('node:fs'), path = require('node:path');
+const ac = {
+ window: { MediaNotes: Notes, matchMedia: () => ({ matches: false }) },
+ I18n: { t: key => key }, FileKinds: {}, URL: { createObjectURL: () => '', revokeObjectURL() {} },
+ File: class { constructor(parts, name) { this.name = name; this.size = 0; this.type = 'image/png'; } },
+ FileReader: class {}, SmoothHeight: class {}, ResizeObserver: class { observe() {} }, document: {}, console,
+};
+ac.window.window = ac.window;
+vm.createContext(ac);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'attachments.js'), 'utf8'), ac);
+const A = ac.window.Attachments;
+const attach = Object.create(A.prototype);
+attach.items = [];
+attach.onText = () => {};
+attach.input = { value: '', selectionEnd: 0, focus() {}, setSelectionRange() {} };
+attach.add = (files, extra) => { attach.items.push({ name: files[0].name, ...extra }); };
+const firstText = Notes.notesText('shot.png', Notes.renumber([{ text: 'First' }, { text: 'Second' }], 0));
+check('Annotating a draft photo stores the last note number on the new attachment',
+ attach.addAnnotated({ blob: {}, name: 'shot-notes.png', text: firstText, notes: [{ n: 1 }, { n: 2 }] }) && attach.items[0].notesMax === 2,
+ JSON.stringify(attach.items[0]));
+const draftAnnotator = attach.annotator();
+check('Reopening that attachment numbers the next notes after the stored number',
+ draftAnnotator.after({ notesMax: attach.items[0].notesMax }) === 2 && draftAnnotator.after({}) === 0);
+let opened = null;
+ac.window.PhotoViewer = ac.PhotoViewer = { open: opts => { opened = opts; return null; } };
+const draftItem = { url: 'blob:x', name: 'shot-notes.png', width: 100, height: 80, image: true, notesMax: 2, el: { querySelector: () => null } };
+attach.items.push(draftItem);
+attach.openPhoto(draftItem);
+check('The draft viewer snapshot carries the stored note number for the next numbering',
+ !!opened && opened.items[0].notesMax === 2 && opened.annotate.after(opened.items[0]) === 2, JSON.stringify(opened?.items?.[0]));
+
 console.log(`\n${count} checks passed`);

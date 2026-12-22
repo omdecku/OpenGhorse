@@ -251,7 +251,7 @@ class Attachments {
   const preview = PhotoViewer.open({
    items: photos.map(photo => ({
     url: photo.url, name: photo.name, width: photo.width, height: photo.height,
-    kind: 'draft', file: photo.file || null, originalFormat: photo.payload?.format || '',
+    kind: 'draft', file: photo.file || null, originalFormat: photo.payload?.format || '', notesMax: photo.notesMax || 0,
    })),
    index: photos.indexOf(item),
    opener: item.el.querySelector('.attachment-preview'),
@@ -269,17 +269,19 @@ class Attachments {
  annotator(after = null) {
   return {
    names: () => this.items.map(item => item.name),
-   after: typeof after === 'function' ? after : () => 0,
+   after: item => Math.max(Number(item?.notesMax) || 0, typeof after === 'function' ? Number(after(item)) || 0 : 0),
    add: result => this.addAnnotated(result),
   };
  }
 
  // The marked photo and its notes from the photo viewer. Nothing is lost if the tray is full: the viewer keeps the
- // notes and offers them to copy.
- addAnnotated({ blob, name, text } = {}) {
+ // notes and offers them to copy. The copy remembers the last note number drawn on it, so annotating it again
+ // continues the numbering instead of starting at 1.
+ addAnnotated({ blob, name, text, notes } = {}) {
   if (!blob || !text || !this.onText || this.items.length >= MAX_ITEMS) return false;
   const file = new File([blob], name || 'image-notes.png', { type: 'image/png' });
-  this.add([file]);
+  const notesMax = Math.max(0, Number(window.MediaNotes?.sentNotesNumberMax?.(text)) || 0, ...(Array.isArray(notes) ? notes.map(note => Number(note?.n) || 0) : []));
+  this.add([file], { notesMax });
   const input = this.input, value = input.value || '';
   const at = Math.min(typeof input.selectionEnd === 'number' ? input.selectionEnd : value.length, value.length);
   const before = value.slice(0, at);
