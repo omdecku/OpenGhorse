@@ -333,6 +333,8 @@ function importClaude(hooks, from = {}) {
     if (from.plugin && (rest.type === 'command' || rest.type === 'http')) {
      if (from.profile) rest.pluginProfile = String(from.profile);
      if (from.dataDir) rest.pluginData = String(from.dataDir);
+     rest.pluginId = String(from.plugin);
+     rest.pluginRevision = String(from.revision || '');
     }
     // Named by what it runs: its script's file, the address's site, the MCP tool, or the start of its words.
     const script = String(handler.command || '').match(/([\w.-]+\.(?:sh|ps1|py|js|mjs|cjs|ts|rb|bat|cmd))\b/i)?.[1];
@@ -505,7 +507,7 @@ async function pluginRules(config) {
    if (!hooks || !Object.keys(hooks).length) continue;
    const safeHooks = Object.fromEntries(Object.entries(hooks).filter(([event]) => PLUGIN_CONTEXT_EVENTS.has(event)));
    if (!Object.keys(safeHooks).length) continue;
-   const rules = importClaude(safeHooks, { plugin: p.id, root: p.dir || '', profile: p.hooksProfile || '', dataDir: p.dataDir || '' });
+   const rules = importClaude(safeHooks, { plugin: p.id, root: p.dir || '', profile: p.hooksProfile || '', dataDir: p.dataDir || '', revision: p.hooksRevision || p.revision || '' });
    if (rules.length) entries.push({ plugin: p, rules });
   }
   pluginState.snap = snap;
