@@ -173,7 +173,7 @@ app.whenReady().then(async () => {
  const port = server.address().port, remoteUrl = `http://127.0.0.1:${port}/remote.png`;
 
  // Chats: A draft, B restored sent photo, a real assistant files block and a Markdown image stack, C switch/lock.
- const filesFixture = ['```mermaid', 'files', '  title DevKit', '  AGENTS.md | 1 KB', '  STATE.md | 2 KB', '```'].join('\n');
+ const filesFixture = ['```mermaid', 'files', '  title DevKit', '  path C:/Users/test/DevKit', '  AGENTS.md | 1 KB', '  STATE.md | 2 KB', '```'].join('\n');
  const setup = await js(`(async () => {
   const make = async (name, messages) => {
    const record = library.create({ folder: null, text: name, attachments: [] });
