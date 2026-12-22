@@ -175,6 +175,8 @@ function watch(fn) {
  return () => listeners.delete(fn);
 }
 
+// A server bundled with a plugin follows that plugin's model scope: another model neither sees its tools/resources/prompts
+// nor lists, signs in to, refreshes, toggles or removes it through mcp_manage. User-added servers have no pluginId.
 function serverAllowed(server, config) {
  if (!config || !server?.pluginId) return true;
  return window.Plugins?.allows ? window.Plugins.allows(server.pluginId, config) : true;
@@ -215,10 +217,11 @@ function resolve(name) {
  return toolMap.get(name) || null;
 }
 
-function findServer(query) {
+function findServer(query, config = null) {
  const q = String(query || '').trim().toLowerCase();
  if (!q) return null;
- return (snapshot.servers || []).find(s => s.id.toLowerCase() === q || s.name.toLowerCase() === q) || null;
+ return (snapshot.servers || []).filter(s => serverAllowed(s, config))
+  .find(s => s.id.toLowerCase() === q || s.name.toLowerCase() === q) || null;
 }
 
 // Concise status summary for the model's diffed app note (never includes secret values!)
@@ -249,7 +252,7 @@ async function call(callId, name, args = {}, config = null) {
  if (name === 'mcp_resource') {
   const action = String(args.action || 'list');
   if (action === 'list') {
-   const target = args.server ? findServer(args.server) : null;
+   const target = args.server ? findServer(args.server, config) : null;
    if (args.server && !usable(target)) return `Error: MCP server "${args.server}" is not available for the selected model.`;
    const list = (target ? [target] : snapshot.servers || []).filter(usable);
    const rows = [];
@@ -262,7 +265,7 @@ async function call(callId, name, args = {}, config = null) {
   }
   if (action === 'read') {
    const target = args.server
-    ? findServer(args.server)
+    ? findServer(args.server, config)
     : (snapshot.servers || []).find(s => usable(s) && (s.resources || []).some(r => r.uri === args.uri));
    if (!usable(target)) return `Error: MCP server not available for resource "${args.uri || ''}".`;
    if (!args.uri) return 'Error: uri is required.';
@@ -274,7 +277,7 @@ async function call(callId, name, args = {}, config = null) {
  if (name === 'mcp_prompt') {
   const action = String(args.action || 'list');
   if (action === 'list') {
-   const target = args.server ? findServer(args.server) : null;
+   const target = args.server ? findServer(args.server, config) : null;
    if (args.server && !usable(target)) return `Error: MCP server "${args.server}" is not available for the selected model.`;
    const list = (target ? [target] : snapshot.servers || []).filter(usable);
    const rows = [];
@@ -288,7 +291,7 @@ async function call(callId, name, args = {}, config = null) {
   }
   if (action === 'get') {
    const target = args.server
-    ? findServer(args.server)
+    ? findServer(args.server, config)
     : (snapshot.servers || []).find(s => usable(s) && (s.prompts || []).some(p => p.name === args.name));
    if (!usable(target)) return `Error: MCP server not available for prompt "${args.name || ''}".`;
    if (!args.name) return 'Error: name is required.';
@@ -616,7 +619,7 @@ window.MCP = {
  refreshList,
  watch,
  snapshot: () => snapshot,
- servers: () => snapshot.servers || [],
+ servers: (config = null) => config ? (snapshot.servers || []).filter(s => serverAllowed(s, config)) : (snapshot.servers || []),
  schemas,
  toolAllowed,
  isTool,

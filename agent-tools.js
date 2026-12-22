@@ -223,7 +223,7 @@ const SCHEMAS = [
   name: { type: 'string', description: 'For use: the name of the skill, as in the note. For add: which skill, when the link holds several' },
   url: { type: 'string', description: 'For add: the link to the skill' },
  }, ['action']),
- fn('mcp_manage', 'Manage MCP extensions. connect: pass raw JSON, CLI command, TOML, or URL in input (or servers); shows confirmation card, keys & browser OAuth, then exposes mcp__* tools. list/login/enable/disable/refresh/remove: manage by name or id.', {
+ fn('mcp_manage', 'Manage MCP extensions. connect: pass raw JSON, CLI command, TOML, or URL in input (or servers); shows confirmation card, keys & browser OAuth, then exposes mcp__* tools. list/login/enable/disable/refresh/remove: manage by name or id. Servers of a plugin outside the selected model\'s scope are hidden and cannot be managed.', {
   action: { type: 'string', enum: ['connect', 'list', 'login', 'enable', 'disable', 'refresh', 'remove'] },
   input: { type: 'string', description: 'Raw MCP JSON, CLI command, TOML, or URL' },
   servers: {
