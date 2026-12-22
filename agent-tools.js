@@ -428,7 +428,6 @@ function riskyGit(args) {
  return rest.some(arg => arg === '--force' || arg === '-f');
 }
 
-<<<<<<< HEAD
 // Commands that stay in POSIX_READS for badge display, or can write via flags/programs inside quotes, still wait for
 // approval when touching outside the project folder.
 const READ_ONLY_UNSAFE = [
