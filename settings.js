@@ -196,26 +196,6 @@ function accountRow() {
   </div>`;
 }
 
-// Another way to use Google Gemini: OpenGhost runs the user's installed official `agy acp` CLI as the agent, while
-// the API key row above stays a separate BYOK entry. The row is the ordinary provider row, not a special card.
-function antigravityRow() {
- const t = key => escapeHtml(I18n.t(key));
- return `
-  <div class="settings-row" data-ag-runtime>
-   <div class="settings-text">
-    <span class="settings-label">${t('ag.settings.name')}</span>
-    <p class="settings-hint">${t('ag.settings.hint')}</p>
-    <p class="settings-hint">${t('ag.settings.plan')}</p>
-   </div>
-   <div class="settings-control">
-    <div class="settings-account-row">
-     <span class="settings-account-who ag-runtime-state" role="status"></span>
-     <button type="button" class="settings-button" data-ag-runtime-recheck>${t('ag.settings.recheck')}</button>
-    </div>
-   </div>
-  </div>`;
-}
-
 // GitHub Copilot connects through the user's installed official Copilot CLI (`copilot login`), or with an optional
 // fine-grained GitHub personal access token carrying the Copilot Requests permission.
 function copilotRows() {
@@ -1201,17 +1181,28 @@ class Settings {
    huggingface: keyRow('huggingface') + handRow('huggingface', 'models', 'org/model-name'),
    fal: keyRow('fal') + handRow('fal', 'models', 'fal-ai/…'),
    replicate: keyRow('replicate') + handRow('replicate', 'models', 'owner/model'),
-   gemini: keyRow('gemini') + antigravityRow(),
+   gemini: keyRow('gemini'),
    elevenlabs: keyRow('elevenlabs'),
    suno: keyRow('suno') + handRow('suno', 'address', 'https://api.sunoapi.org'),
   };
   const t = key => escapeHtml(I18n.t(key));
   this.list.innerHTML = `
+   <section class="ag-runtime-card" data-ag-runtime aria-labelledby="ag-runtime-title">
+    <div class="ag-runtime-info">
+     <div class="ag-runtime-title"><span class="ag-runtime-mark" aria-hidden="true">A</span><span id="ag-runtime-title">${t('ag.settings.name')}</span><span class="ag-runtime-kind">${t('ag.settings.kind')}</span></div>
+     <p class="ag-runtime-hint">${t('ag.settings.hint')}</p>
+     <p class="ag-runtime-plan">${t('ag.settings.plan')}</p>
+    </div>
+    <div class="ag-runtime-control">
+     <p class="settings-status ag-runtime-status" role="status"></p>
+     <button type="button" class="settings-button" data-ag-runtime-recheck>${t('ag.settings.recheck')}</button>
+    </div>
+   </section>
    <div class="provider-grid">${SERVICES.map(cell).join('')}</div>
    <button type="button" class="provider-back" hidden>${BACK}<span class="provider-back-word">${escapeHtml(I18n.t('settings.back'))}</span></button>
    ${SERVICES.map(service => section(service, rows[service.id])).join('')}`;
   this.agBox = this.list.querySelector('[data-ag-runtime]');
-  this.agStatus = this.agBox?.querySelector('.ag-runtime-state') || null;
+  this.agStatus = this.agBox?.querySelector('.ag-runtime-status') || null;
   this.agRecheck = this.agBox?.querySelector('[data-ag-runtime-recheck]') || null;
   if (this.agRecheck) this.agRecheck.addEventListener('click', () => this.syncAntigravityRuntime());
   if (this.agBox && !window.openghost?.antigravity) this.agBox.hidden = true;
