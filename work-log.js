@@ -7,6 +7,29 @@
 // A provider's own blocks (step.native: signed thinking, encrypted reasoning) are never read here, and every value is
 // put on the page as text.
 const MOST = { steps: 200, chars: 2000, head: 1200, tail: 600, rows: 80, line: 400, preview: 88 };
+const STORAGE_KEY = 'openghost.workLog';
+
+function enabled() {
+ try { return window.localStorage?.getItem(STORAGE_KEY) !== '0'; } catch { return true; }
+}
+
+// The page hides the existing logs and live lists at once when switched off, and shows them again when switched back.
+function applySetting() {
+ try {
+  const root = document?.documentElement;
+  if (!root) return;
+  if (enabled()) root.removeAttribute?.('data-work-log');
+  else root.setAttribute?.('data-work-log', 'off');
+ } catch {}
+}
+
+function setEnabled(value) {
+ try {
+  if (value) window.localStorage?.removeItem?.(STORAGE_KEY);
+  else window.localStorage?.setItem?.(STORAGE_KEY, '0');
+ } catch {}
+ applySetting();
+}
 
 function textOf(value) {
  if (typeof value === 'string') return value;
@@ -297,5 +320,6 @@ function build(list) {
  return root;
 }
 
-window.WorkLog = { collect, rows, build, fill, cut, MOST };
+applySetting();
+window.WorkLog = { collect, rows, build, fill, cut, MOST, enabled, setEnabled, STORAGE_KEY };
 })();

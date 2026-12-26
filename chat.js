@@ -6641,6 +6641,11 @@ class Chat {
  // (work-log.js), closed by default and kept open while the user leaves it so; a new part of the reply takes it along
  // and the finished reply's fold takes over when the answer stands (foldWork).
  syncWorkLog(conv, turn) {
+  if (window.WorkLog?.enabled?.() === false) {
+   turn.workLog?.root?.remove();
+   turn.workLog = null;
+   return;
+  }
   const view = turn.part?.view;
   const state = turn.workLog ||= { open: false, opened: new Set(), root: null, toggle: null, count: null, body: null, key: '' };
   const rows = view && window.WorkLog ? window.WorkLog.rows(window.WorkLog.collect(conv.messages, turn.id), this.cwd(conv)) : [];
@@ -6711,11 +6716,12 @@ class Chat {
  // a stopped or failed one stays open as it is.
  foldWork(conv, turn, error, aborted) {
   if (turn.quiet) return;
-  if (error || aborted || turn.ruleStop) { this.keepWorkLog(conv, turn); return; }
+  const logOn = window.WorkLog?.enabled?.() !== false;
+  if (error || aborted || turn.ruleStop) { if (logOn) this.keepWorkLog(conv, turn); return; }
   const part = turn.parts.findLast(item => item.entry.content?.trim());
-  if (!part) { this.keepWorkLog(conv, turn); return; }
+  if (!part) { if (logOn) this.keepWorkLog(conv, turn); return; }
   const entry = part.entry, at = window.WorkFold?.answerStart(entry) ?? -1;
-  if (at < 0) { this.keepWorkLog(conv, turn); return; }
+  if (at < 0) { if (logOn) this.keepWorkLog(conv, turn); return; }
   const work = [];
   for (const item of turn.parts) if (item !== part && item.view.el?.isConnected) work.push(item.view.el);
   for (const item of conv.messages) {
@@ -6723,7 +6729,7 @@ class Chat {
    const el = this.nodes.get(item);
    if (el?.isConnected) work.push(el);
   }
-  const steps = window.WorkLog?.collect(conv.messages, turn.id) || [];
+  const steps = logOn ? window.WorkLog?.collect(conv.messages, turn.id) || [] : [];
   if (!at && !work.length && !steps.length) return;
   entry.finalAt = at;
   if (at > 0) {
@@ -6752,7 +6758,7 @@ class Chat {
   const items = [...new Set(work.filter(el => el?.isConnected && order.has(el)))].sort((a, b) => order.get(a) - order.get(b));
   const inner = finalEl.querySelector(':scope > .message-work');
   const entry = finalEl.__entry;
-  const steps = entry?.turn != null && window.WorkLog ? window.WorkLog.rows(window.WorkLog.collect(conv.messages, entry.turn), this.cwd(conv)) : [];
+  const steps = entry?.turn != null && window.WorkLog && window.WorkLog.enabled?.() !== false ? window.WorkLog.rows(window.WorkLog.collect(conv.messages, entry.turn), this.cwd(conv)) : [];
   const log = window.WorkLog?.build(steps) || null;
   const hidden = [...items, ...(inner ? [inner] : []), ...(log ? [log] : [])];
   if (!hidden.length || !finalEl.isConnected) return;
@@ -6806,7 +6812,7 @@ class Chat {
    const finalEl = this.nodes.get(entry);
    if (!finalEl?.isConnected) continue;
    if (typeof entry.finalAt !== 'number') {
-    if (!entry.workLogKept || !window.WorkLog) continue;
+    if (!entry.workLogKept || !window.WorkLog || window.WorkLog.enabled?.() === false) continue;
     const steps = window.WorkLog.rows(window.WorkLog.collect(conv.messages, entry.turn), this.cwd(conv));
     const log = window.WorkLog.build(steps);
     if (log) {

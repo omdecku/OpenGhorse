@@ -4164,6 +4164,11 @@ ghost-thinking {
   margin-top: var(--md-gap);
 }
 
+/* Off in Settings → General: the fold stays as it was, without the step list or the live line. */
+html[data-work-log="off"] :is(.work-log, .work-live, .work-fold-count) {
+  display: none !important;
+}
+
 /* The steps behind a reply, inside the "Work process" fold (work-log.js): each thought or tool call on a quiet row
    with its own mark, opening to its arguments, changed lines or output, all as text. */
 .work-log {

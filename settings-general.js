@@ -166,6 +166,27 @@ class AutoJudgeSettings {
  }
 }
 
+// Work log: the steps and thoughts inside the Work process fold and live above a running reply.
+class WorkLogSettings {
+ constructor(root) {
+  this.root = root;
+  this.toggle = root.querySelector('.work-log-switch');
+  this.toggle.addEventListener('click', () => {
+   window.WorkLog?.setEnabled?.(!window.WorkLog?.enabled?.());
+   this.paint();
+  });
+  window.addEventListener('storage', event => {
+   if (event.key === window.WorkLog?.STORAGE_KEY) this.paint();
+  });
+  this.paint();
+ }
+
+ paint() {
+  const on = window.WorkLog?.enabled?.() !== false;
+  this.toggle.setAttribute('aria-checked', String(on));
+ }
+}
+
 class GeneralSettings {
  constructor({ root, context }) {
   this.root = root;
@@ -219,6 +240,13 @@ class GeneralSettings {
     </div>
     <p class="settings-hint">${t('settings.autoJudge.hint')}</p>
    </section>
+   <section class="general-block general-work-log">
+    <div class="general-head quick-head">
+     <span class="settings-label" id="settings-work-log-label">${t('settings.workLog')}</span>
+     <button type="button" class="memory-switch work-log-switch" role="switch" aria-labelledby="settings-work-log-label"><span class="memory-switch-knob"></span></button>
+    </div>
+    <p class="settings-hint">${t('settings.workLog.hint')}</p>
+   </section>
    <section class="general-block general-access" hidden>
     <div class="general-head">
      <span class="settings-label">${t('settings.access')}</span>
@@ -242,6 +270,7 @@ class GeneralSettings {
   this.quick = new QuickSettings(root.querySelector('.general-quick'));
   this.awake = new AwakeSettings(root.querySelector('.general-awake'));
   this.autoJudge = new AutoJudgeSettings(root.querySelector('.general-auto-judge'));
+  this.workLog = new WorkLogSettings(root.querySelector('.general-work-log'));
   this.telemetry = new TelemetrySettings(root.querySelector('.general-telemetry'));
   // A Mac asks the user itself before the app first opens some folders. The block is there only on a Mac.
   this.access = root.querySelector('.general-access');

@@ -564,6 +564,10 @@ window.I18nMore.pt = {
  'settings.awake': 'Manter acordado para rotinas',
  'settings.autoJudge': 'Verificação inteligente no Auto',
  'settings.autoJudge.hint': 'No modo Auto, passos duvidosos são verificados com uma consulta curta e isolada ao modelo do chat no esforço mínimo antes de perguntar. Ações perigosas sempre pedem confirmação.',
+
+ 'settings.workLog': 'Registro de trabalho',
+
+ 'settings.workLog.hint': 'Mostrar os passos do modelo, chamadas de ferramentas e raciocínio dentro de Processo de trabalho e ao vivo enquanto ele trabalha.',
  'settings.telemetry': 'Estatísticas de uso anônimas',
  'settings.telemetry.hint': 'São transmitidos os nomes dos modelos, a quantidade de tokens, o horário de uso, a versão do app, o sistema operacional e o país. O conteúdo das conversas, os arquivos e as chaves de API não são transmitidos.',
  'settings.awake.hint': 'Enquanto houver uma rotina ativa, o computador não entra em suspensão — mesmo sem ninguém por perto ou com a tela desligada — para que ela rode na hora certa. Sem rotinas ativas, ele suspende normalmente.',

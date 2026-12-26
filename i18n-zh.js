@@ -563,6 +563,10 @@
  'settings.awake': '为例行任务保持唤醒',
  'settings.autoJudge': 'Auto 模式智能审核',
  'settings.autoJudge.hint': '在 Auto 模式下，边界操作会先由当前对话模型以最低推理强度进行独立安全评估，再决定是否向你确认。高风险操作仍始终需要确认。',
+
+ 'settings.workLog': '工作日志',
+
+ 'settings.workLog.hint': '在工作过程折叠中显示模型的步骤、工具调用和思考，并在运行期间实时显示。',
  'settings.telemetry': '匿名使用统计',
  'settings.telemetry.hint': '会发送模型名称、token 数量、使用时间、应用版本、操作系统和国家。聊天内容、文件和 API 密钥不会被发送。',
  'settings.awake.hint': '启用例行任务期间，即使无人操作或屏幕关闭，电脑也不会休眠，确保任务按时运行。没有启用的例行任务时恢复正常休眠。',

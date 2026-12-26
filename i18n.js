@@ -563,6 +563,10 @@ const STRINGS = {
   'settings.awake': 'Keep awake for routines',
   'settings.autoJudge': 'Smart Auto check',
   'settings.autoJudge.hint': 'In Auto mode, checks borderline steps with the chat’s model at minimum effort before asking you. Dangerous actions still always ask.',
+
+  'settings.workLog': 'Work log',
+
+  'settings.workLog.hint': 'Show the model’s steps, tool calls and thinking inside the Work process fold and live while it works.',
   'settings.telemetry': 'Anonymous usage statistics',
   'settings.telemetry.hint': 'Sends model names, token counts, time of use, app version, operating system and country. Chat content, files and API keys are not sent.',
   'settings.awake.hint': 'While a routine is on, the computer does not go to sleep, also with nobody at it or its screen off, so routines run on time. With no routine on, it sleeps as before.',

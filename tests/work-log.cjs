@@ -46,7 +46,7 @@ function makeDocument() {
  return {
   createElement: make,
   querySelectorAll: () => [],
-  documentElement: {},
+  documentElement: { attrs: {}, setAttribute(k, v) { this.attrs[k] = String(v); }, removeAttribute(k) { delete this.attrs[k]; }, getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; } },
   _all: all,
  };
 }
@@ -55,7 +55,13 @@ const doc = makeDocument();
 const box = { console, document: doc };
 box.window = box;
 box.window.window = box;
-box.window.localStorage = { length: 0, getItem: () => null, setItem() {} };
+const keep = new Map();
+box.window.localStorage = {
+ get length() { return keep.size; },
+ getItem: key => keep.has(key) ? keep.get(key) : null,
+ setItem: (key, value) => keep.set(key, String(value)),
+ removeItem: key => keep.delete(key),
+};
 box.window.navigator = { languages: [] };
 box.window.openghost = { platform: 'linux' };
 box.AgentTools = { shell: 'run_bash', describe: () => ({ quote: '' }) };
@@ -63,6 +69,12 @@ vm.createContext(box);
 for (const file of ['i18n.js', 'agent-line.js', 'work-log.js']) vm.runInContext(read(file), box, { filename: file });
 const { WorkLog, AgentLine } = box;
 const { t } = box.I18n;
+
+check('The work log is on by default and leaves the page unmarked', WorkLog.enabled() === true && box.document.documentElement.getAttribute('data-work-log') === null);
+check('Switching it off in settings stores the choice and marks the page so existing logs hide',
+ (() => { WorkLog.setEnabled(false); return WorkLog.enabled() === false && box.window.localStorage.getItem(WorkLog.STORAGE_KEY) === '0' && box.document.documentElement.getAttribute('data-work-log') === 'off'; })());
+check('Switching it back on clears the mark and brings the logs back',
+ (() => { WorkLog.setEnabled(true); return WorkLog.enabled() === true && box.window.localStorage.getItem(WorkLog.STORAGE_KEY) === null && box.document.documentElement.getAttribute('data-work-log') === null; })());
 
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: typeof args === 'string' ? args : JSON.stringify(args) } });
 const assistant = (reasoning, calls = [], extra = {}) => ({ role: 'assistant', content: '', ...(reasoning ? { reasoning_content: reasoning } : {}), tool_calls: calls, ...extra });
@@ -279,12 +291,12 @@ check('Closing a live step again forgets it', !liveState.opened.has('t:l1'));
 check('An empty live paint leaves the list empty', WorkLog.fill(liveBody, [], liveState) === 0 && liveBody.children.length === 0);
 
 // Wiring: the renderer, index and styles carry the log inside the existing fold.
-const chat = read('chat.js'), html = read('index.html'), css = read('styles.css'), line = read('agent-line.js');
+const chat = read('chat.js'), html = read('index.html'), css = read('styles.css'), line = read('agent-line.js'), general = read('settings-general.js');
 check('index.html loads work-log.js after agent-line.js and before chat.js', html.includes('<script src="agent-line.js"></script>\n  <script src="work-log.js"></script>') || (html.indexOf('agent-line.js') < html.indexOf('work-log.js') && html.indexOf('work-log.js') < html.indexOf('src="chat.js"')));
-check('The fold gathers steps and builds the log', chat.includes('const steps = window.WorkLog?.collect(conv.messages, turn.id) || [];') && chat.includes('window.WorkLog.rows(window.WorkLog.collect(conv.messages, entry.turn), this.cwd(conv))') && chat.includes('const log = window.WorkLog?.build(steps) || null;'));
+check('The fold gathers steps and builds the log', chat.includes('const logOn = window.WorkLog?.enabled?.() !== false;') && chat.includes('const steps = logOn ? window.WorkLog?.collect(conv.messages, turn.id) || [] : [];') && chat.includes('window.WorkLog.rows(window.WorkLog.collect(conv.messages, entry.turn), this.cwd(conv))') && chat.includes('const log = window.WorkLog?.build(steps) || null;'));
 check('The log is part of what the fold hides and is placed before the answer', chat.includes('const hidden = [...items, ...(inner ? [inner] : []), ...(log ? [log] : [])];') && chat.includes('finalEl.insertBefore(log, inner ? inner.nextSibling : finalEl.firstChild);'));
 check('The saved fold brings the log back on reload', /restoreFolds\(conv\)[\s\S]*applyWorkFold\(conv, finalEl, work\)/.test(chat));
-check('A stopped, failed or unanswered turn keeps its log and restores it on reload', chat.includes('keepWorkLog(conv, turn) {') && chat.includes('if (error || aborted || turn.ruleStop) { this.keepWorkLog(conv, turn); return; }') && chat.includes('if (at < 0) { this.keepWorkLog(conv, turn); return; }') && chat.includes('part.entry.workLogKept = true;') && /workLogKept[\s\S]*insertBefore\(log, finalEl\.firstChild\)/.test(chat.slice(chat.indexOf('restoreFolds(conv) {'))));
+check('A stopped, failed or unanswered turn keeps its log and restores it on reload', chat.includes('keepWorkLog(conv, turn) {') && chat.includes('if (logOn) this.keepWorkLog(conv, turn);') && chat.includes('if (at < 0) { if (logOn) this.keepWorkLog(conv, turn); return; }') && chat.includes('part.entry.workLogKept = true;') && /workLogKept[\s\S]*insertBefore\(log, finalEl\.firstChild\)/.test(chat.slice(chat.indexOf('restoreFolds(conv) {'))));
 check('The live line exports the same rows and diff for edits', line.includes('window.AgentLine = { deed, show, glance, thought, rows, diff };'));
 check('A rule hook and the log share the step failure status, not the shape of its text', chat.includes("const failed = typeof step.failed === 'boolean' ? step.failed : /^Error:/.test(output) || /^Exit code (?!0\\b)/.test(output);") && chat.includes('if (step) step.failed = failed;') && chat.includes('if (step?.changed) saved.args = step.args;'));
 check('The log is styled inside the existing quiet fold', css.includes('.work-log-step') && css.includes('.work-log-diff-row.is-add') && css.includes('prefers-reduced-motion'));
@@ -292,9 +304,13 @@ check('The log has its own step marks, quiet detail wells and smooth opening', c
 check('The finished fold carries the step count and the live line pulses', chat.includes("count.className = 'work-fold-count'") && chat.includes('work-live-pulse') && css.includes('.work-fold-count') && css.includes('.work-live-pulse'));
 check('The steps show live while the turn works', chat.includes('syncWorkLog(conv, turn) {') && chat.includes('this.syncWorkLog(conv, turn);') && chat.includes('this.clearWorkLog(turn);') && chat.indexOf('this.clearWorkLog(turn);', chat.indexOf('async end(conv, turn')) < chat.indexOf('this.foldWork(conv, turn, error, aborted);', chat.indexOf('async end(conv, turn')));
 check('Live rows are painted by WorkLog.fill and the live line has its own quiet style', chat.includes('window.WorkLog.fill(state.body, rows, state);') && css.includes('.work-live .work-fold') && css.includes('.work-log-row.is-pending'));
+check('Settings → General has a Work log switch, on by default via WorkLog',
+ general.includes('class WorkLogSettings') && general.includes('work-log-switch') && general.includes('window.WorkLog?.setEnabled?.(') && general.includes("t('settings.workLog.hint')"));
+check('The switch stops live and finished logs and hides existing ones at once',
+ chat.includes('window.WorkLog?.enabled?.() === false') && chat.includes('window.WorkLog?.enabled?.() !== false') && chat.includes('window.WorkLog.enabled?.() !== false') && css.includes('html[data-work-log="off"]'));
 for (const file of ['i18n.js', 'i18n-fr.js', 'i18n-it.js', 'i18n-pt.js', 'i18n-ru.js', 'i18n-uk.js', 'i18n-zh.js']) {
  const src = read(file);
- check(`${file} carries the work log words`, ['work.steps', 'work.thinking', 'work.args', 'work.result.ok', 'work.result.error', 'work.more', 'work.moreLines', 'work.moreSteps'].every(key => src.includes(`'${key}':`)));
+ check(`${file} carries the work log words`, ['work.steps', 'work.thinking', 'work.args', 'work.result.ok', 'work.result.error', 'work.more', 'work.moreLines', 'work.moreSteps', 'settings.workLog', 'settings.workLog.hint'].every(key => src.includes(`'${key}':`)));
 }
 
 console.log(`\n${count} checks passed`);

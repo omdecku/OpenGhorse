@@ -560,6 +560,10 @@
  'settings.awake': 'Rester éveillé pour les routines',
  'settings.autoJudge': 'Vérification intelligente en mode Auto',
  'settings.autoJudge.hint': 'En mode Auto, les étapes limites sont vérifiées par une courte requête isolée au modèle du chat à effort minimal avant de vous demander. Les actions risquées demandent toujours confirmation.',
+
+ 'settings.workLog': 'Journal de travail',
+
+ 'settings.workLog.hint': 'Afficher les étapes du modèle, les appels d’outils et son raisonnement dans le pli Processus de travail et en direct pendant qu’il travaille.',
  'settings.telemetry': 'Statistiques d’utilisation anonymes',
  'settings.telemetry.hint': 'Sont transmis les noms des modèles, le nombre de tokens, l’heure d’utilisation, la version de l’application, le système d’exploitation et le pays. Le contenu des chats, les fichiers et les clés API ne sont pas transmis.',
  'settings.awake.hint': 'Tant qu’une routine est active, l’ordinateur ne se met pas en veille, même sans personne devant ou écran éteint, et les routines partent à l’heure. Sans routine active, il se met en veille comme avant.',

@@ -560,6 +560,10 @@
  'settings.awake': 'Resta sveglio per le routine',
  'settings.autoJudge': 'Controllo smart in modalità Auto',
  'settings.autoJudge.hint': 'In modalità Auto i passaggi dubbi vengono verificati con una breve richiesta isolata al modello della chat a impegno minimo prima di chiederti conferma. Le azioni rischiose chiedono sempre.',
+
+ 'settings.workLog': 'Registro del lavoro',
+
+ 'settings.workLog.hint': 'Mostra i passaggi del modello, le chiamate agli strumenti e il ragionamento nel riquadro Processo di lavoro e in diretta mentre lavora.',
  'settings.telemetry': 'Statistiche di utilizzo anonime',
  'settings.telemetry.hint': 'Vengono trasmessi i nomi dei modelli, il numero di token, l’orario di utilizzo, la versione dell’app, il sistema operativo e il paese. Il contenuto delle chat, i file e le chiavi API non vengono trasmessi.',
  'settings.awake.hint': 'Finché una routine è attiva, il computer non va in sospensione, anche senza nessuno davanti o con lo schermo spento, così le routine partono in orario. Senza routine attive dorme come sempre.',
