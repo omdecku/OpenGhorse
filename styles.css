@@ -4164,20 +4164,55 @@ ghost-thinking {
   margin-top: var(--md-gap);
 }
 
-/* The steps behind a reply, inside the "Work process" fold (work-log.js): each thought or tool call a quiet line that
-   opens to its arguments, changed lines or output, all as text. */
+/* The steps behind a reply, inside the "Work process" fold (work-log.js): each thought or tool call on a quiet row
+   with its own mark, opening to its arguments, changed lines or output, all as text. */
 .work-log {
-  margin: 6px 0 12px;
-  color: rgba(var(--fg-rgb), 0.55);
-  font-size: var(--small-font-size);
-  line-height: 1.5;
+  margin: 4px 0 12px;
+  color: rgba(var(--fg-rgb), 0.6);
+  font-size: 13.5px;
+  line-height: 21px;
 }
 
 .work-log-head {
-  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  padding: 0 7px;
   color: rgba(var(--fg-rgb), 0.38);
-  font-size: 0.92em;
-  font-weight: 550;
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 18px;
+  letter-spacing: 0.01em;
+}
+
+.work-log-stat {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 5px;
+  margin-left: auto;
+  font-family: var(--mono-font);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.work-log-stat i {
+  font-style: normal;
+}
+
+.work-log-meta .work-log-stat {
+  margin-left: 0;
+}
+
+.work-log-stat .is-plus {
+  color: rgb(var(--success-rgb));
+}
+
+.work-log-stat .is-minus {
+  color: rgb(var(--danger-rgb));
 }
 
 .work-log-list {
@@ -4193,12 +4228,13 @@ ghost-thinking {
 
 .work-log-step {
   display: flex;
-  align-items: baseline;
-  gap: 0;
+  align-items: flex-start;
+  gap: 8px;
   width: 100%;
-  padding: 3px 4px;
+  min-height: 26px;
+  padding: 2px 7px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 8px;
   outline: none;
   background: transparent;
   color: inherit;
@@ -4208,106 +4244,277 @@ ghost-thinking {
 
 button.work-log-step {
   cursor: pointer;
-  transition: color 0.2s ease, background-color 0.2s ease;
-}
-
-button.work-log-step::before {
-  content: "";
-  flex: none;
-  align-self: center;
-  width: 0;
-  height: 0;
-  margin-right: 6px;
-  border-left: 4px solid currentColor;
-  border-top: 3.5px solid transparent;
-  border-bottom: 3.5px solid transparent;
-  opacity: 0.55;
-  transition: transform 0.2s ease;
-}
-
-button.work-log-step[aria-expanded="true"]::before {
-  transform: rotate(90deg);
-}
-
-div.work-log-step {
-  padding-left: 14px;
+  transition: color 0.18s ease, background-color 0.18s ease;
 }
 
 button.work-log-step:hover {
-  background: rgba(var(--fg-rgb), 0.05);
-  color: rgba(var(--fg-rgb), 0.78);
+  background: rgba(var(--fg-rgb), 0.045);
+  color: rgba(var(--fg-rgb), 0.84);
 }
 
 button.work-log-step:focus-visible {
-  box-shadow: 0 0 0 2px rgba(var(--fg-rgb), 0.32);
-  color: rgba(var(--fg-rgb), 0.78);
+  box-shadow: 0 0 0 2px rgba(var(--fg-rgb), 0.3);
+  color: rgba(var(--fg-rgb), 0.84);
+}
+
+/* The mark of a step: a fine line drawn in the step's own ink, so it takes the row's hover and error colours with it. */
+.work-log-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2.5px;
+  background: currentColor;
+  -webkit-mask: var(--work-icon) center / 16px 16px no-repeat;
+  mask: var(--work-icon) center / 16px 16px no-repeat;
+  color: rgba(var(--fg-rgb), 0.4);
+  transition: color 0.18s ease;
+}
+
+.work-log-icon.is-think {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%3E%3Cpath%20d='M8%201.8l1.45%204.75L14.2%208l-4.75%201.45L8%2014.2%206.55%209.45%201.8%208l4.75-1.45z'%20fill='black'/%3E%3C/svg%3E");
+}
+
+.work-log-icon.is-run {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='black'%20stroke-width='1.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Crect%20x='2.2'%20y='2.8'%20width='11.6'%20height='10.4'%20rx='2.4'/%3E%3Cpath%20d='M4.7%206.2L7%208.1%204.7%2010M8.3%2010h3'/%3E%3C/svg%3E");
+}
+
+.work-log-icon.is-read {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='black'%20stroke-width='1.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M4%202.4h5.2L12%205.2v8.4H4z'/%3E%3Cpath%20d='M9%202.4v3h3M6%208.3h4M6%2010.8h3'/%3E%3C/svg%3E");
+}
+
+.work-log-icon.is-edit {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='black'%20stroke-width='1.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M10.9%202.6l2.5%202.5-7.8%207.8-3.1.6.6-3.1z'/%3E%3Cpath%20d='M9.4%204.1l2.5%202.5'/%3E%3C/svg%3E");
+}
+
+.work-log-icon.is-write {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='black'%20stroke-width='1.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M4%202.4h5.2L12%205.2v8.4H4z'/%3E%3Cpath%20d='M9%202.4v3h3M8%207.2v4M6%209.2h4'/%3E%3C/svg%3E");
+}
+
+.work-log-icon.is-search {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='black'%20stroke-width='1.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='7'%20cy='7'%20r='3.8'/%3E%3Cpath%20d='M10%2010l3.4%203.4'/%3E%3C/svg%3E");
+}
+
+.work-log-icon.is-web {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='black'%20stroke-width='1.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='8'%20cy='8'%20r='5.6'/%3E%3Cpath%20d='M2.4%208h11.2M8%202.4c-2%202-3%203.8-3%205.6s1%203.6%203%205.6c2-2%203-3.8%203-5.6s-1-3.6-3-5.6z'/%3E%3C/svg%3E");
+}
+
+.work-log-icon.is-helper {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='black'%20stroke-width='1.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Ccircle%20cx='4'%20cy='4'%20r='1.7'/%3E%3Ccircle%20cx='12'%20cy='4.5'%20r='1.7'/%3E%3Ccircle%20cx='8'%20cy='12'%20r='1.7'/%3E%3Cpath%20d='M5%205.4l2%204.9M11%205.6L9%209.6'/%3E%3C/svg%3E");
+}
+
+.work-log-icon.is-mcp {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='black'%20stroke-width='1.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Crect%20x='2.4'%20y='2.4'%20width='4.6'%20height='4.6'%20rx='1.2'/%3E%3Crect%20x='9'%20y='2.4'%20width='4.6'%20height='4.6'%20rx='1.2'/%3E%3Crect%20x='2.4'%20y='9'%20width='4.6'%20height='4.6'%20rx='1.2'/%3E%3Crect%20x='9'%20y='9'%20width='4.6'%20height='4.6'%20rx='1.2'/%3E%3C/svg%3E");
+}
+
+.work-log-icon.is-list {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='black'%20stroke-width='1.5'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M2.2%204.2a1.4%201.4%200%200%201%201.4-1.4h3l1.4%201.6h4.4a1.4%201.4%200%200%201%201.4%201.4v5.8a1.4%201.4%200%200%201-1.4%201.4H3.6a1.4%201.4%200%200%201-1.4-1.4z'/%3E%3C/svg%3E");
+}
+
+.work-log-icon.is-tool {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='black'%20stroke-width='1.5'%3E%3Ccircle%20cx='8'%20cy='8'%20r='5.5'/%3E%3Ccircle%20cx='8'%20cy='8'%20r='1.3'%20fill='black'%20stroke='none'/%3E%3C/svg%3E");
+}
+
+.work-log-row.is-pending .work-log-icon {
+  --work-icon: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2016%2016'%20fill='none'%20stroke='black'%20stroke-width='1.6'%20stroke-linecap='round'%3E%3Cpath%20d='M8%202.4a5.6%205.6%200%201%200%205.6%205.6'/%3E%3C/svg%3E");
+  color: rgba(var(--fg-rgb), 0.55);
+  animation: work-log-spin 0.9s linear infinite;
+}
+
+.work-log-row.is-error .work-log-icon {
+  color: rgb(var(--danger-rgb));
+}
+
+button.work-log-step:hover .work-log-icon {
+  color: rgba(var(--fg-rgb), 0.64);
+}
+
+.work-log-row.is-error button.work-log-step:hover .work-log-icon {
+  color: rgb(var(--danger-rgb));
+}
+
+.work-log-row.is-pending button.work-log-step:hover .work-log-icon {
+  color: rgba(var(--fg-rgb), 0.55);
+}
+
+@keyframes work-log-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.work-log-line {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
 }
 
 .work-log-verb {
   flex: none;
   color: rgba(var(--fg-rgb), 0.5);
+  font-weight: 500;
 }
 
 .work-log-what {
   min-width: 0;
-  color: rgba(var(--fg-rgb), 0.72);
+  color: rgba(var(--fg-rgb), 0.8);
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 
-.work-log-row.is-tool:has(.work-log-flag) .work-log-what {
-  color: rgba(var(--fg-rgb), 0.82);
+.work-log-what.is-code {
+  font-family: var(--mono-font);
+  font-size: 0.91em;
+  letter-spacing: -0.01em;
+}
+
+.work-log-preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(var(--fg-rgb), 0.34);
+  font-weight: 450;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.work-log-row.is-think:has(.work-log-step[aria-expanded="true"]) .work-log-preview {
+  display: none;
+}
+
+.work-log-meta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
 }
 
 .work-log-flag {
-  flex: none;
-  margin-left: 8px;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: rgba(var(--danger-rgb), 0.12);
   color: rgb(var(--danger-rgb));
-  font-size: 0.92em;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.work-log-chevron {
+  flex: none;
+  width: 14px;
+  height: 16px;
+  margin-top: 2.5px;
+  margin-left: 2px;
+  color: rgba(var(--fg-rgb), 0.26);
+  transition: color 0.18s ease;
+}
+
+.work-log-chevron::before {
+  content: "";
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: 5px auto 0;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 0.28s var(--motion-easing);
+}
+
+button.work-log-step:hover .work-log-chevron {
+  color: rgba(var(--fg-rgb), 0.48);
+}
+
+button.work-log-step[aria-expanded="true"] .work-log-chevron::before {
+  transform: rotate(-135deg);
 }
 
 .work-log-detail {
-  margin: 2px 0 8px 15px;
-  padding-left: 12px;
-  border-left: 1px solid rgba(var(--fg-rgb), 0.1);
+  margin: 2px 7px 8px 31px;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--well-bg);
+  box-shadow: inset 0 0 0 1px rgba(var(--fg-rgb), 0.05);
+}
+
+.work-log:not(.work-log-live) .work-log-detail:not([hidden]) {
+  animation: work-log-open 0.24s var(--motion-easing) both;
+}
+
+@keyframes work-log-open {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
 .work-log-block + .work-log-block {
-  margin-top: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(var(--fg-rgb), 0.06);
 }
 
 .work-log-label {
-  margin-bottom: 2px;
+  margin-bottom: 3px;
   color: rgba(var(--fg-rgb), 0.38);
-  font-size: 0.9em;
+  font-size: 11.5px;
+  font-weight: 560;
+  line-height: 17px;
 }
 
-.work-log-text {
+.work-log-text,
+.work-log-thought {
   margin: 0;
   max-height: 260px;
   overflow: auto;
-  color: rgba(var(--fg-rgb), 0.68);
-  font-family: var(--mono-font);
-  font-size: 0.92em;
-  line-height: 1.5;
+  color: rgba(var(--fg-rgb), 0.76);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--fg-rgb), 0.2) transparent;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.work-log-text {
+  font: 500 12.5px/19px var(--mono-font);
+}
+
+.work-log-thought {
+  color: rgba(var(--fg-rgb), 0.72);
+  font: 450 13.5px/1.6 var(--font);
+}
+
+.work-log-block.is-args .work-log-text {
+  color: rgba(var(--fg-rgb), 0.68);
 }
 
 .work-log-block.is-error .work-log-label {
   color: rgb(var(--danger-rgb));
 }
 
+.work-log-block.is-error .work-log-text {
+  color: var(--diff-removed);
+}
+
 .work-log-diff {
-  max-height: 260px;
+  margin: 0 -3px;
+  max-height: 240px;
   overflow: auto;
-  font-family: var(--mono-font);
-  font-size: 0.92em;
-  line-height: 1.5;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(var(--fg-rgb), 0.2) transparent;
+  font: 500 12.5px/19px var(--mono-font);
 }
 
 .work-log-diff-row {
   display: flex;
   gap: 6px;
+  padding: 0 7px;
+  border-radius: 4px;
   color: rgba(var(--fg-rgb), 0.62);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -4318,22 +4525,39 @@ button.work-log-step:focus-visible {
   width: 1ch;
   text-align: center;
   opacity: 0.7;
+  user-select: none;
 }
 
 .work-log-diff-row.is-add {
+  background: rgba(var(--success-rgb), 0.09);
+  color: var(--diff-added);
+}
+
+.work-log-diff-row.is-add .work-log-sign {
   color: rgb(var(--success-rgb));
+  opacity: 1;
 }
 
 .work-log-diff-row.is-del {
+  background: rgba(var(--danger-rgb), 0.09);
+  color: var(--diff-removed);
+}
+
+.work-log-diff-row.is-del .work-log-sign {
   color: rgb(var(--danger-rgb));
+  opacity: 1;
 }
 
 .work-log-diff-row.is-same {
-  color: rgba(var(--fg-rgb), 0.5);
+  color: rgba(var(--fg-rgb), 0.45);
+}
+
+.work-log-diff-more {
+  padding: 4px 7px 0;
 }
 
 /* While the turn works, the same quiet line opens the steps as they come (work-log.js): above the reply's words, with a
-   count beside them and the rows below. The finished reply's fold takes over when the answer stands. */
+   live pulse and count beside them and the rows below. The finished reply's fold takes over when the answer stands. */
 .work-live {
   display: flex;
   flex-direction: column;
@@ -4348,17 +4572,39 @@ button.work-log-step:focus-visible {
   padding-left: 0;
 }
 
+.work-fold-count,
 .work-live-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 17px;
+  height: 15px;
   margin-left: 2px;
-  padding: 1px 5px;
+  padding: 0 5px;
   border-radius: 8px;
   background: rgba(var(--fg-rgb), 0.07);
   color: rgba(var(--fg-rgb), 0.5);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  line-height: 15px;
-  text-align: center;
+  font-weight: 550;
+  line-height: 1;
+}
+
+.work-live-pulse {
+  width: 5px;
+  height: 5px;
+  margin-left: 1px;
+  border-radius: 50%;
+  background: rgba(var(--fg-rgb), 0.52);
+  box-shadow: 0 0 0 3px rgba(var(--fg-rgb), 0.07);
+  animation: work-live-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes work-live-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.82);
+  }
 }
 
 .work-live + .message-content:not(:empty) {
@@ -4367,7 +4613,7 @@ button.work-log-step:focus-visible {
 
 .work-live .work-log {
   width: 100%;
-  margin: 3px 0 4px;
+  margin: 4px 0 2px;
 }
 
 .work-log-row.is-pending .work-log-verb {
@@ -4377,8 +4623,16 @@ button.work-log-step:focus-visible {
 
 @keyframes work-log-pending {
   50% {
-    opacity: 0.4;
+    opacity: 0.45;
   }
+}
+
+.work-log-more {
+  margin: 4px 0 0;
+  padding: 0 7px 0 31px;
+  color: rgba(var(--fg-rgb), 0.35);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4397,11 +4651,25 @@ button.work-log-step:focus-visible {
   }
 
   button.work-log-step,
-  button.work-log-step::before {
+  button.work-log-step .work-log-chevron,
+  button.work-log-step .work-log-chevron::before,
+  .work-log-icon {
     transition: none;
   }
 
+  .work-log-row.is-pending .work-log-icon {
+    animation: none;
+  }
+
   .work-log-row.is-pending .work-log-verb {
+    animation: none;
+  }
+
+  .work-log:not(.work-log-live) .work-log-detail:not([hidden]) {
+    animation: none;
+  }
+
+  .work-live-pulse {
     animation: none;
   }
 }

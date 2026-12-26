@@ -23,7 +23,7 @@ function makeDocument() {
    dataset: {},
    style: {},
    _text: '',
-   get textContent() { return node._text; },
+   get textContent() { return node._text + children.map(kid => kid.textContent).join(''); },
    set textContent(value) { node._text = String(value ?? ''); children.length = 0; },
    setAttribute(k, v) { attrs.set(k, String(v)); },
    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
@@ -103,6 +103,53 @@ check('An edit leaves its old/new strings out of the plain arguments', !rows[2].
 check('A shell command is labelled with the command', rows[3].verb === t('deed.run') && rows[3].what === 'npm test' && rows[3].status === 'ok');
 check('A shell result keeps its exit code', rows[3].result === 'Exit code 0\nall good', JSON.stringify(rows[3].result));
 check('Native blocks never reach the rows', !JSON.stringify(rows).includes('NATIVE-SECRET'));
+check('A thought keeps a short preview for its closed row', rows[0].preview === 'First I read the file.', rows[0].preview);
+check('An edit carries its added and removed line counts', rows[2].diffPlus === 1 && rows[2].diffMinus === 1, JSON.stringify([rows[2].diffPlus, rows[2].diffMinus]));
+
+const markdownThought = WorkLog.rows([assistant('**Checking the styles**\nThen the tests.')])[0];
+check('A thought preview is plain text from its first line', markdownThought.preview === 'Checking the styles', markdownThought.preview);
+const longThought = WorkLog.rows([assistant('word '.repeat(60))])[0];
+check('A long thought preview ends in an ellipsis and stays short', longThought.preview.length <= 89 && longThought.preview.endsWith('…'), longThought.preview);
+
+const marked = WorkLog.rows([assistant('', [
+ call('i1', 'list_files', { path: 'src' }), call('i2', 'write_file', { path: 'new.js', content: 'x' }),
+ call('i3', 'web_search', { query: 'test' }), call('i4', 'fetch_url', { url: 'https://example.com/a' }),
+ call('i5', 'spawn_agent', { task_name: 'scout' }), call('i6', 'mcp_prompt', { name: 'review' }),
+])], '');
+const markOf = name => marked.find(row => row.name === name);
+check('Every tool row names its own mark: list, write, search, web, helper, mcp',
+ ['list_files', 'write_file', 'web_search', 'fetch_url', 'spawn_agent', 'mcp_prompt'].map((name, k) => markOf(name)?.icon === ['list', 'write', 'search', 'web', 'helper', 'mcp'][k]).every(Boolean),
+ JSON.stringify(marked.map(row => [row.name, row.icon])));
+check('Paths and commands are marked as code, words and hosts are not', markOf('list_files').code && markOf('write_file').code && !markOf('web_search').code && !markOf('fetch_url').code);
+
+const statusDom = WorkLog.build(WorkLog.rows([
+ assistant('', [
+  call('w1', 'edit_file', { path: 'app.js', old_string: 'a\nb', new_string: 'a\nc' }),
+  call('w2', 'run_bash', { command: 'false' }),
+  call('w3', 'read_file', { path: 'slow.txt' }),
+ ]),
+ result('w1', 'Edited app.js'),
+ result('w2', 'Exit code 1\nno', true),
+], ''));
+const statusRows = doc._all(statusDom).filter(n => n.className.includes('work-log-row'));
+const editDomRow = doc._all(statusDom).find(n => n.className.includes('work-log-row') && n.className.includes('is-edit')) || statusRows[0];
+check('An edit row shows its line counts beside the label', doc._all(editDomRow).some(n => n.className === 'work-log-stat' && n.textContent === '+1−1'));
+const errorDomRow = statusRows.find(n => n.className.includes('is-error'));
+check('A failed row is marked and says so beside its label', !!errorDomRow && doc._all(errorDomRow).some(n => n.className === 'work-log-flag' && n.textContent === t('work.result.error')));
+const pendingDomRow = statusRows.find(n => n.className.includes('is-pending'));
+check('A running row is marked in its row and keeps its own icon slot', !!pendingDomRow && doc._all(pendingDomRow).some(n => n.className === 'work-log-icon is-read'));
+check('Each row carries a mark for its kind', statusRows.every(row => doc._all(row).some(n => n.className.startsWith('work-log-icon is-'))));
+check('The log heading adds the sum of changed lines', doc._all(statusDom).some(n => n.className === 'work-log-head' && doc._all(n).some(x => x.className === 'work-log-stat' && x.textContent === '+1−1')));
+const editDetail = doc._all(editDomRow).find(n => n.className === 'work-log-detail');
+check('An edit opens its diff with signs, not raw markup', !!editDetail && doc._all(editDetail).some(n => n.className === 'work-log-diff-row is-add' && n.textContent.includes('+') && n.textContent.includes('c')) && doc._all(editDetail).some(n => n.className === 'work-log-diff-row is-same'));
+const errorDetail = doc._all(errorDomRow).find(n => n.className === 'work-log-detail');
+check('A failed step opens its output marked as failed', !!errorDetail && doc._all(errorDetail).some(n => n.className.includes('work-log-block is-result is-error') && doc._all(n).some(x => x.className === 'work-log-label' && x.textContent === t('work.result.error'))));
+const thinkDom = WorkLog.build([rows[0]]);
+const thinkDomRow = doc._all(thinkDom).find(n => n.className.includes('work-log-row is-think'));
+const thoughtPreview = doc._all(thinkDomRow).find(n => n.className === 'work-log-preview');
+check('A closed thought row shows only its first line as a preview', !!thoughtPreview && thoughtPreview.textContent === rows[0].preview);
+const thoughtDetail = doc._all(thinkDomRow).find(n => n.className === 'work-log-detail');
+check('An open thought shows its words as prose, not a code block', !!thoughtDetail && doc._all(thoughtDetail).some(n => n.className === 'work-log-thought' && n.textContent === rows[0].text));
 
 const noReasoning = WorkLog.rows([assistant('', [], { native: [{ type: 'thinking', thinking: 'ENCRYPTED-ONLY' }] })], '');
 check('A step with only native reasoning gives no thought row', noReasoning.length === 0 && !JSON.stringify(noReasoning).includes('ENCRYPTED-ONLY'));
@@ -219,6 +266,8 @@ check('The log is part of what the fold hides and is placed before the answer', 
 check('The saved fold brings the log back on reload', /restoreFolds\(conv\)[\s\S]*applyWorkFold\(conv, finalEl, work\)/.test(chat));
 check('The live line exports the same rows and diff for edits', line.includes('window.AgentLine = { deed, show, glance, thought, rows, diff };'));
 check('The log is styled inside the existing quiet fold', css.includes('.work-log-step') && css.includes('.work-log-diff-row.is-add') && css.includes('prefers-reduced-motion'));
+check('The log has its own step marks, quiet detail wells and smooth opening', css.includes('.work-log-icon.is-run') && css.includes('.work-log-icon.is-edit') && css.includes('.work-log-detail') && css.includes('var(--well-bg)') && css.includes('work-log-open'));
+check('The finished fold carries the step count and the live line pulses', chat.includes("count.className = 'work-fold-count'") && chat.includes('work-live-pulse') && css.includes('.work-fold-count') && css.includes('.work-live-pulse'));
 check('The steps show live while the turn works', chat.includes('syncWorkLog(conv, turn) {') && chat.includes('this.syncWorkLog(conv, turn);') && chat.includes('this.clearWorkLog(turn);') && chat.indexOf('this.clearWorkLog(turn);', chat.indexOf('async end(conv, turn')) < chat.indexOf('this.foldWork(conv, turn, error, aborted);', chat.indexOf('async end(conv, turn')));
 check('Live rows are painted by WorkLog.fill and the live line has its own quiet style', chat.includes('window.WorkLog.fill(state.body, rows, state);') && css.includes('.work-live .work-fold') && css.includes('.work-log-row.is-pending'));
 for (const file of ['i18n.js', 'i18n-fr.js', 'i18n-it.js', 'i18n-pt.js', 'i18n-ru.js', 'i18n-uk.js', 'i18n-zh.js']) {

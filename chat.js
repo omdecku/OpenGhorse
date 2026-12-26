@@ -6652,7 +6652,7 @@ class Chat {
    toggle.type = 'button';
    toggle.className = 'work-fold work-live-toggle';
    toggle.setAttribute('aria-expanded', String(!!state.open));
-   toggle.innerHTML = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path/></svg><span></span>';
+   toggle.innerHTML = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path/></svg><span></span><i class="work-live-pulse" aria-hidden="true"></i>';
    toggle.querySelector('span').textContent = I18n.t('work.fold');
    const count = document.createElement('span');
    count.className = 'work-live-count';
@@ -6746,6 +6746,12 @@ class Chat {
   button.setAttribute('aria-expanded', 'false');
   button.innerHTML = '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path/></svg><span></span>';
   button.querySelector('span').textContent = I18n.t('work.fold');
+  if (steps.length) {
+   const count = document.createElement('span');
+   count.className = 'work-fold-count';
+   count.textContent = String(steps.length);
+   button.append(count);
+  }
   button.__workHidden = hidden;
   finalEl.__workFold = button;
   (items[0] || finalEl).before(button);
