@@ -212,7 +212,8 @@ function lines() {
 }
 
 async function call(callId, name, args = {}) {
- if (!bridge) return 'Error: MCP extensions are only available in the desktop app';
+ const fail = text => ({ text: String(text ?? ''), failed: true });
+ if (!bridge) return fail('Error: MCP extensions are only available in the desktop app');
  if (name === 'mcp_resource') {
   const action = String(args.action || 'list');
   if (action === 'list') {
@@ -221,19 +222,21 @@ async function call(callId, name, args = {}) {
    const rows = [];
    for (const s of list) {
     for (const r of s.resources || []) {
-     rows.push(`- [${s.name}] ${r.uri}${r.name ? ` — ${r.name}` : ''}${r.description ? `: ${r.description}` : ''}`);
+     rows.push(`- [${s.name}] ${r.uri}${r.name ? ` - ${r.name}` : ''}${r.description ? `: ${r.description}` : ''}`);
     }
    }
-   return rows.length ? rows.join('\n') : 'No MCP resources are available.';
+   return { text: rows.length ? rows.join('\n') : 'No MCP resources are available.' };
   }
   if (action === 'read') {
    const target = findServer(args.server) || (snapshot.servers || []).find(s => (s.resources || []).some(r => r.uri === args.uri));
-   if (!target) return `Error: MCP server not found for resource "${args.uri || ''}".`;
-   if (!args.uri) return 'Error: uri is required.';
+   if (!target) return fail(`Error: MCP server not found for resource "${args.uri || ''}".`);
+   if (!args.uri) return fail('Error: uri is required.');
    const res = await bridge.readResource(callId, target.id, String(args.uri));
-   return res?.images?.length ? { text: res.text, images: res.images } : (res?.text || '(empty resource)');
+   const out = { text: res?.text || '(empty resource)', ...(res?.images?.length ? { images: res.images } : {}) };
+   if (res?.failed) out.failed = true;
+   return out;
   }
-  return 'Error: action must be "list" or "read".';
+  return fail('Error: action must be "list" or "read".');
  }
  if (name === 'mcp_prompt') {
   const action = String(args.action || 'list');
@@ -244,26 +247,32 @@ async function call(callId, name, args = {}) {
    for (const s of list) {
     for (const p of s.prompts || []) {
      const argList = (p.arguments || []).map(a => `${a.name}${a.required ? '*' : ''}`).join(', ');
-     rows.push(`- [${s.name}] ${p.name}${argList ? `(${argList})` : ''}${p.description ? ` — ${p.description}` : ''}`);
+     rows.push(`- [${s.name}] ${p.name}${argList ? `(${argList})` : ''}${p.description ? ` - ${p.description}` : ''}`);
     }
    }
-   return rows.length ? rows.join('\n') : 'No MCP prompts are available.';
+   return { text: rows.length ? rows.join('\n') : 'No MCP prompts are available.' };
   }
   if (action === 'get') {
    const target = findServer(args.server) || (snapshot.servers || []).find(s => (s.prompts || []).some(p => p.name === args.name));
-   if (!target) return `Error: MCP server not found for prompt "${args.name || ''}".`;
-   if (!args.name) return 'Error: name is required.';
+   if (!target) return fail(`Error: MCP server not found for prompt "${args.name || ''}".`);
+   if (!args.name) return fail('Error: name is required.');
    const res = await bridge.getPrompt(callId, target.id, String(args.name), args.arguments || {});
-   return res?.text || '(empty prompt)';
+   const out = { text: res?.text || '(empty prompt)' };
+   if (res?.failed) out.failed = true;
+   return out;
   }
-  return 'Error: action must be "list" or "get".';
+  return fail('Error: action must be "list" or "get".');
  }
 
  const info = toolMap.get(name);
- if (!info) return `Error: MCP tool "${name}" is not currently connected.`;
+ if (!info) return fail(`Error: MCP tool "${name}" is not currently connected.`);
  const res = await bridge.call(callId, info.serverId, info.toolName, args || {});
- if (res?.images?.length) return { text: res.text || '', images: res.images };
- return typeof res === 'string' ? res : (res?.text ?? '(no output)');
+ const out = { text: typeof res === 'string' ? res : (res?.text ?? '(no output)') };
+ if (res && typeof res === 'object') {
+  if (res.images?.length) out.images = res.images;
+  if (res.failed) out.failed = true;
+ }
+ return out;
 }
 
 function cancel(callId) {

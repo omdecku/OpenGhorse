@@ -3271,9 +3271,13 @@ class Chat {
     const result = turn.controller.signal.aborted ? TOOL_NOTES.cancelled
      : this.heldForMessage(turn, call.function.name) ? TOOL_NOTES.notDone
      : await this.useTool(conv, turn, part.view, call, outcome);
-    const output = await this.ruleAfter(conv, turn, turn.ruleSteps?.get(call.id), typeof result === 'string' ? result : result.text);
-    const failed = outcome.failed ?? (/^Error:/.test(output) || /^Exit code (?!0\b)/.test(output));
-    part.entry.steps.push({ role: 'tool', tool_call_id: call.id, content: output, failed });
+    const step = turn.ruleSteps?.get(call.id), raw = typeof result === 'string' ? result : result.text;
+    const failed = outcome.failed ?? (/^Error:/.test(raw) || /^Exit code (?!0\b)/.test(raw));
+    if (step) step.failed = failed;
+    const output = await this.ruleAfter(conv, turn, step, raw);
+    const saved = { role: 'tool', tool_call_id: call.id, content: output, failed };
+    if (step?.changed) saved.args = step.args;
+    part.entry.steps.push(saved);
     this.syncWorkLog(conv, turn);
     conv.tokens += Math.ceil(output.length / CONTEXT.chars);
     if (this.proveStep(conv, call.function.name, call.function.arguments, output)) turn.work = (turn.work || 0) + 1;
@@ -4716,7 +4720,7 @@ class Chat {
   if (!step || !window.Rules || typeof output !== 'string') return output;
   const notes = step.notes ? `\n\n${step.notes}` : '';
   if (output === TOOL_NOTES.cancelled || UNDONE.has(output)) return output + notes;
-  const failed = /^Error:/.test(output) || /^Exit code (?!0\b)/.test(output);
+  const failed = typeof step.failed === 'boolean' ? step.failed : /^Error:/.test(output) || /^Exit code (?!0\b)/.test(output);
   const facts = this.stepFacts(step.name, step.args, step);
   const shell = /^(Bash|PowerShell)$/.test(facts.tool_name);
   facts.extra = failed
@@ -4892,9 +4896,10 @@ class Chat {
   // or change it (rules.js).
   const ruled = await this.ruleBefore(conv, turn, { name, args, cwd, apart, panel: browserPanel, id: call.id });
   if (ruled?.deny) return ruled.deny;
+  const changed = !!ruled?.args;
   if (ruled?.args) args = ruled.args;
   // Kept by the turn, not on the call: the call is saved with the chat, and this holds the browser and the chat.
-  const stepOf = { name, args, cwd, apart, panel: browserPanel, id: call.id, notes: ruled?.notes || '' };
+  const stepOf = { name, args, cwd, apart, panel: browserPanel, id: call.id, notes: ruled?.notes || '', changed };
   (turn.ruleSteps ||= new Map()).set(call.id, stepOf);
   let asks = AgentTools.needsApproval(name, args, { mode: this.modeOf(conv), cwd, attached: this.attachedFiles(conv), apart, panel: browserPanel });
   if (asks && this.modeOf(conv) === 'ask' && ruled?.asks !== true) {
@@ -4916,7 +4921,7 @@ class Chat {
    if (turn.queue.length) return TOOL_NOTES.message;
    const permitted = await this.rulePermission(conv, turn, { name, args, cwd, apart, panel: browserPanel });
    if (permitted?.deny) return permitted.deny;
-   if (permitted?.args) { args = permitted.args; stepOf.args = args; }
+   if (permitted?.args) { args = permitted.args; stepOf.args = args; stepOf.changed = true; }
    if (!permitted?.allow) {
     const answer = await this.approve(conv, turn, view, { name, args, cwd, apart, panel: browserPanel, rule: ruled?.rule || '' });
     if (answer !== 'allow') return answer === 'deny' ? TOOL_NOTES.declined : answer;
@@ -6686,16 +6691,31 @@ class Chat {
   turn.workLog = null;
  }
 
+ // A turn that stopped, failed or left no answer does not fold; its steps stay readable above its last part, and the
+ // mark on the entry rebuilds them when the chat is read again.
+ keepWorkLog(conv, turn) {
+  const part = turn.parts.findLast(item => item.entry.content?.trim() && item.view?.el?.isConnected) || turn.parts.findLast(item => item.view?.el?.isConnected);
+  if (!part || !window.WorkLog) return;
+  const steps = window.WorkLog.rows(window.WorkLog.collect(conv.messages, turn.id), this.cwd(conv));
+  const log = window.WorkLog.build(steps);
+  if (!log) return;
+  part.entry.workLogKept = true;
+  part.view.el.querySelector(':scope > .work-log')?.remove();
+  part.view.el.insertBefore(log, part.view.el.firstChild);
+  this.save(conv);
+ }
+
  // The answer stands: everything the turn said on its way to it is folded under one small button above the answer,
  // opened again by a press (applyWorkFold). That is the reply's own words before the answer, the earlier parts of the
  // reply, the messages the user sent while it worked and the pills it posted. Only a turn that ended with its answer;
  // a stopped or failed one stays open as it is.
  foldWork(conv, turn, error, aborted) {
-  if (error || aborted || turn.ruleStop || turn.quiet) return;
+  if (turn.quiet) return;
+  if (error || aborted || turn.ruleStop) { this.keepWorkLog(conv, turn); return; }
   const part = turn.parts.findLast(item => item.entry.content?.trim());
-  if (!part) return;
+  if (!part) { this.keepWorkLog(conv, turn); return; }
   const entry = part.entry, at = window.WorkFold?.answerStart(entry) ?? -1;
-  if (at < 0) return;
+  if (at < 0) { this.keepWorkLog(conv, turn); return; }
   const work = [];
   for (const item of turn.parts) if (item !== part && item.view.el?.isConnected) work.push(item.view.el);
   for (const item of conv.messages) {
@@ -6776,14 +6796,25 @@ class Chat {
 
  // The same folds in a chat read from the disk: an entry whose turn was folded (entry.finalAt) brings its work with
  // it, the entries of the same turn right before it (the reply's earlier parts, the messages the user sent meanwhile,
- // the pills it posted) and right after it.
+ // the pills it posted) and right after it. A turn kept open (workLogKept: stopped, failed or no answer) brings back
+ // its step log alone, above its words.
  restoreFolds(conv) {
   const entries = conv.messages;
   for (let k = 0; k < entries.length; k++) {
    const entry = entries[k];
-   if (entry.role !== 'assistant' || !entry.turn || typeof entry.finalAt !== 'number') continue;
+   if (entry.role !== 'assistant' || !entry.turn) continue;
    const finalEl = this.nodes.get(entry);
    if (!finalEl?.isConnected) continue;
+   if (typeof entry.finalAt !== 'number') {
+    if (!entry.workLogKept || !window.WorkLog) continue;
+    const steps = window.WorkLog.rows(window.WorkLog.collect(conv.messages, entry.turn), this.cwd(conv));
+    const log = window.WorkLog.build(steps);
+    if (log) {
+     finalEl.querySelector(':scope > .work-log')?.remove();
+     finalEl.insertBefore(log, finalEl.firstChild);
+    }
+    continue;
+   }
    const work = [];
    for (let j = k - 1; j >= 0 && entries[j].turn === entry.turn; j--) { const el = this.nodes.get(entries[j]); if (el?.isConnected) work.push(el); }
    for (let j = k + 1; j < entries.length && entries[j].turn === entry.turn; j++) { const el = this.nodes.get(entries[j]); if (el?.isConnected) work.push(el); }

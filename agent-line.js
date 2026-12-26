@@ -153,21 +153,38 @@ function show(status, words) {
 // Lines that stayed, went and came, from the old piece of a file to the new one (a longest common run of lines).
 function diff(was, now) {
  const a = was.length, b = now.length, out = [];
- if (a * b > 250000) return [...was.map(text => ({ kind: 'del', text })), ...now.map(text => ({ kind: 'add', text }))];
- const run = new Uint16Array((a + 1) * (b + 1)), at = (i, j) => i * (b + 1) + j;
- for (let i = a - 1; i >= 0; i--) for (let j = b - 1; j >= 0; j--) run[at(i, j)] = was[i] === now[j] ? run[at(i + 1, j + 1)] + 1 : Math.max(run[at(i + 1, j)], run[at(i, j + 1)]);
- let i = 0, j = 0;
- while (i < a || j < b) {
-  if (i < a && j < b && was[i] === now[j]) { out.push({ kind: 'same', text: was[i] }); i++; j++; }
-  else if (j < b && (i === a || run[at(i, j + 1)] >= run[at(i + 1, j)])) out.push({ kind: 'add', text: now[j++] });
-  else out.push({ kind: 'del', text: was[i++] });
+ // The lines both sides share at the ends are already settled; trimming them keeps large edits with a small change cheap.
+ let pre = 0, suf = 0;
+ while (pre < a && pre < b && was[pre] === now[pre]) pre++;
+ while (suf < a - pre && suf < b - pre && was[a - 1 - suf] === now[b - 1 - suf]) suf++;
+ for (let k = 0; k < pre; k++) out.push({ kind: 'same', text: was[k] });
+ const oldMid = was.slice(pre, a - suf), newMid = now.slice(pre, b - suf), x = oldMid.length, y = newMid.length;
+ if (x * y > 250000) {
+  for (const text of oldMid) out.push({ kind: 'del', text });
+  for (const text of newMid) out.push({ kind: 'add', text });
+ } else if (x && y) {
+  const run = new Uint16Array((x + 1) * (y + 1)), at = (i, j) => i * (y + 1) + j;
+  for (let i = x - 1; i >= 0; i--) for (let j = y - 1; j >= 0; j--) run[at(i, j)] = oldMid[i] === newMid[j] ? run[at(i + 1, j + 1)] + 1 : Math.max(run[at(i + 1, j)], run[at(i, j + 1)]);
+  let i = 0, j = 0;
+  while (i < x || j < y) {
+   if (i < x && j < y && oldMid[i] === newMid[j]) { out.push({ kind: 'same', text: oldMid[i] }); i++; j++; }
+   else if (j < y && (i === x || run[at(i, j + 1)] >= run[at(i + 1, j)])) out.push({ kind: 'add', text: newMid[j++] });
+   else out.push({ kind: 'del', text: oldMid[i++] });
+  }
+ } else {
+  for (const text of oldMid) out.push({ kind: 'del', text });
+  for (const text of newMid) out.push({ kind: 'add', text });
  }
+ for (let k = 0; k < suf; k++) out.push({ kind: 'same', text: was[a - suf + k] });
  return out;
 }
 
 // The rows a glance shows: a line that went and the one that came in its place turn over as one row.
-function rows(was, now) {
- const split = text => String(text).replace(/\r\n?/g, '\n').replace(/\t/g, '  ').split('\n').slice(0, GLANCE.lines);
+function rows(was, now, lines = GLANCE.lines) {
+ const split = text => {
+  const all = String(text).replace(/\r\n?/g, '\n').replace(/\t/g, '  ').split('\n');
+  return Number.isFinite(lines) ? all.slice(0, lines) : all;
+ };
  const steps = diff(split(was), split(now)), out = [];
  for (let k = 0; k < steps.length;) {
   if (steps[k].kind === 'same') { out.push(steps[k++]); continue; }

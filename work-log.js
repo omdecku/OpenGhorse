@@ -77,16 +77,25 @@ const clip = line => typeof line === 'string' && line.length > MOST.line ? `${li
 function editRows(args) {
  const was = typeof args.old_string === 'string' ? args.old_string : '', now = typeof args.new_string === 'string' ? args.new_string : '';
  if (was === now) return null;
- const all = AgentLine.rows(was, now).map(row => {
+ const all = AgentLine.rows(was, now, Infinity);
+ if (!all.length) return null;
+ const plus = all.filter(row => row.kind === 'add' || row.kind === 'swap').length;
+ const minus = all.filter(row => row.kind === 'del' || row.kind === 'swap').length;
+ // The whole change is counted; the opened block keeps a little context around the changed lines instead of the
+ // first unchanged lines of a long edit.
+ const first = all.findIndex(row => row.kind !== 'same');
+ if (first < 0) return null;
+ let last = all.length - 1;
+ while (last > first && all[last].kind === 'same') last--;
+ const start = Math.max(0, first - 2), end = Math.min(all.length, last + 3);
+ const region = all.slice(start, end), shown = region.slice(0, MOST.rows);
+ const rows = shown.map(row => {
   if (row.kind === 'same') return { kind: 'same', text: clip(row.text) };
   if (row.kind === 'swap') return { kind: 'swap', was: clip(row.was), now: clip(row.now) };
   if (row.kind === 'del') return { kind: 'del', was: clip(row.was) };
   return { kind: 'add', now: clip(row.now) };
  });
- if (!all.length) return null;
- const plus = all.filter(row => row.kind === 'add' || row.kind === 'swap').length;
- const minus = all.filter(row => row.kind === 'del' || row.kind === 'swap').length;
- return { rows: all.slice(0, MOST.rows), more: Math.max(0, all.length - MOST.rows), plus, minus };
+ return { rows, more: Math.max(0, region.length - rows.length), plus, minus };
 }
 
 // The small mark at the left of a step, named by what the tool did rather than the tool's own name.
@@ -123,7 +132,7 @@ function collect(messages, turnId) {
 // its label (AgentLine.deed), arguments, paired result and, for an edit, its changed lines. `native` is never touched.
 function rows(steps, cwd = '') {
  const list = Array.isArray(steps) ? steps : [], results = new Map();
- for (const step of list) if (step?.role === 'tool' && typeof step.tool_call_id === 'string') results.set(step.tool_call_id, { text: textOf(step.content), failed: typeof step.failed === 'boolean' ? step.failed : null });
+ for (const step of list) if (step?.role === 'tool' && typeof step.tool_call_id === 'string') results.set(step.tool_call_id, { text: textOf(step.content), failed: typeof step.failed === 'boolean' ? step.failed : null, args: step.args && typeof step.args === 'object' && !Array.isArray(step.args) ? step.args : null });
  const out = [];
  for (const step of list) {
   if (!step || step.role !== 'assistant') continue;
@@ -132,11 +141,13 @@ function rows(steps, cwd = '') {
   for (const call of Array.isArray(step.tool_calls) ? step.tool_calls : []) {
    const name = call?.function?.name;
    if (typeof name !== 'string' || !name) continue;
-   const read = parsed(call), args = read.args;
-   const deed = AgentLine.deed(name, args, cwd, null);
-   if (!deed) continue;
+   const read = parsed(call);
    const id = typeof call.id === 'string' ? call.id : '';
    const answered = !!id && results.has(id), result = answered ? results.get(id) : null, output = result?.text || '';
+   // A rule may rewrite the call's arguments before it runs; the opened log shows what actually ran.
+   const args = result?.args || read.args, raw = result?.args ? '' : read.raw;
+   const deed = AgentLine.deed(name, args, cwd, null);
+   if (!deed) continue;
    const isError = answered && (result.failed ?? failed(output));
    const diff = name === 'edit_file' ? editRows(args) : null;
    const icon = iconOf(name);
@@ -144,7 +155,7 @@ function rows(steps, cwd = '') {
     kind: 'tool', name, id, verb: deed.verb, what: deed.what, icon,
     code: icon === 'run' || icon === 'read' || icon === 'edit' || icon === 'write' || icon === 'list',
     status: answered ? (isError ? 'error' : 'ok') : 'pending',
-    args: argText(name, args, read.raw),
+    args: argText(name, args, raw),
     result: answered ? (name === AgentTools.shell ? headTail(output) : cut(output)) : '',
     diff: diff?.rows || [], diffMore: diff?.more || 0, diffPlus: diff?.plus || 0, diffMinus: diff?.minus || 0,
    });

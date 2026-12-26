@@ -156,6 +156,7 @@ rl.on('line', line => {
    const page2 = [
     { name: 'make_img', description: 'Returns a tiny PNG image', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
     { name: 'boom', description: 'Returns an MCP tool error', inputSchema: { type: 'object', properties: {} }, annotations: { destructiveHint: true } },
+    { name: 'warning_text', description: 'Returns ordinary text beginning with Error:', inputSchema: { type: 'object', properties: {} }, annotations: { readOnlyHint: true } },
     { name: 'unlock_tool', description: 'Adds a dynamic tool via tools/list_changed', inputSchema: { type: 'object', properties: {} } },
    ];
    if (extraToolAdded) page2.push({ name: 'dynamic_tool', description: 'Appeared live', inputSchema: { type: 'object', properties: {} } });
@@ -187,6 +188,8 @@ rl.on('line', line => {
    send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'Chart ready' }, { type: 'image', data: tinyPng, mimeType: 'image/png' }] } });
   } else if (params.name === 'boom') {
    send({ jsonrpc: '2.0', id, result: { isError: true, content: [{ type: 'text', text: 'Permission denied by remote' }] } });
+  } else if (params.name === 'warning_text') {
+   send({ jsonrpc: '2.0', id, result: { content: [{ type: 'text', text: 'Error: this is a note, not a failure' }] } });
   } else if (params.name === 'unlock_tool') {
    extraToolAdded = true;
    send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
@@ -208,7 +211,7 @@ rl.on('line', line => {
    env: { MY_API_SECRET: 'super_secret_xyz', PLAIN_FLAG: 'yes' },
   });
   check('connects to real stdio MCP server', added.ok && added.connected && added.server.status === 'connected');
-  check('paginates tools/list across nextCursor', added.server.tools.length === 4);
+  check('paginates tools/list across nextCursor', added.server.tools.length === 5);
   check('discovers resources and prompts', added.server.resources.length === 1 && added.server.prompts.length === 1);
 
   // Verify secret encryption separation!
@@ -225,9 +228,11 @@ rl.on('line', line => {
   const img = await mgr.callTool('c2', added.server.id, 'make_img', {});
   check('stdio tool converts MCP image block into vision attachment', img.images?.length === 1 && img.images[0].url.startsWith('data:image/png;base64,'));
 
-  // Verify isError prefix
+  // Verify isError prefix and that ordinary text beginning with Error: is not a failure
   const err = await mgr.callTool('c3', added.server.id, 'boom', {});
+  const warn = await mgr.callTool('c3w', added.server.id, 'warning_text', {});
   check('stdio tool marks isError results with Error:', err.text.startsWith('Error:') && err.text.includes('Permission denied'));
+  check('stdio tool keeps failure status apart from Error: text', err.failed === true && !warn.failed && warn.text.startsWith('Error: this is a note'));
 
   // Verify resource read & prompt get
   const res = await mgr.readResource('r1', added.server.id, 'memo://hello');

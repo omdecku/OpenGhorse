@@ -212,6 +212,26 @@ check('The built log shows how many steps were hidden', !!cappedRoot && doc._all
 const bigDiff = WorkLog.rows([assistant('', [call('d1', 'edit_file', { path: 'a.txt', old_string: Array.from({ length: 90 }, (_, k) => `old ${k}`).join('\n'), new_string: Array.from({ length: 90 }, (_, k) => `new ${k}`).join('\n') })])], '');
 check('A large edit diff is capped and says how many lines are hidden', bigDiff[0].diff.length <= 80 && bigDiff[0].diffMore > 0, JSON.stringify([bigDiff[0].diff.length, bigDiff[0].diffMore]));
 
+// Long edits keep the whole change counted and open around the lines that changed, not the first unchanged lines.
+const longA = Array.from({ length: 510 }, (_, k) => `line ${k}`).join('\n');
+const longB = longA.replace('line 300', 'line 300 changed');
+const longEdit = WorkLog.rows([assistant('', [call('d2', 'edit_file', { path: 'long.txt', old_string: longA, new_string: longB })])], '')[0];
+check('A one-line change inside a 510-line edit is counted as one line each way', longEdit.diffPlus === 1 && longEdit.diffMinus === 1, JSON.stringify([longEdit.diffPlus, longEdit.diffMinus]));
+check('Its opened diff shows the changed line, not only unchanged lines', longEdit.diff.some(row => row.kind === 'swap' && row.now === 'line 300 changed') && longEdit.diff.length < 10, JSON.stringify(longEdit.diff));
+const lateA = Array.from({ length: 700 }, (_, k) => `row ${k}`).join('\n');
+const lateB = lateA.replace('row 650', 'row 650 changed');
+const lateEdit = WorkLog.rows([assistant('', [call('d3', 'edit_file', { path: 'late.txt', old_string: lateA, new_string: lateB })])], '')[0];
+check('A change past line 600 of an edit is still found and counted', lateEdit.diffPlus === 1 && lateEdit.diffMinus === 1 && lateEdit.diff.some(row => row.kind === 'swap' && row.now === 'row 650 changed'), JSON.stringify([lateEdit.diffPlus, lateEdit.diffMinus]));
+
+// A rule may rewrite arguments before a step runs; the saved result carries them so the log shows what actually ran.
+const rewritten = WorkLog.rows([
+ assistant('', [call('rw1', 'run_bash', { command: 'npm test' }), call('rw2', 'edit_file', { path: 'a.js', old_string: 'x', new_string: 'y' })]),
+ { role: 'tool', tool_call_id: 'rw1', content: 'Exit code 0\nok', failed: false, args: { command: 'npm run safe' } },
+ { role: 'tool', tool_call_id: 'rw2', content: 'Edited a.js', failed: false, args: { path: 'a.js', old_string: 'old', new_string: 'real' } },
+], '');
+check('A rule-rewritten command is shown as the command that ran', rewritten[0].what === 'npm run safe' && rewritten[0].args.includes('npm run safe') && !rewritten[0].args.includes('npm test'), JSON.stringify(rewritten[0]));
+check('A rule-rewritten edit shows the lines that actually changed', rewritten[1].diff.some(row => row.kind === 'swap' && row.now === 'real') && !rewritten[1].diff.some(row => row.now === 'y'), JSON.stringify(rewritten[1].diff));
+
 // Reload determinism: the same saved turn gives the same rows every time.
 check('Reading the same saved turn again gives the same log', JSON.stringify(WorkLog.rows(WorkLog.collect(messages, 't1'), '/work/project')) === JSON.stringify(rows));
 
@@ -264,7 +284,9 @@ check('index.html loads work-log.js after agent-line.js and before chat.js', htm
 check('The fold gathers steps and builds the log', chat.includes('const steps = window.WorkLog?.collect(conv.messages, turn.id) || [];') && chat.includes('window.WorkLog.rows(window.WorkLog.collect(conv.messages, entry.turn), this.cwd(conv))') && chat.includes('const log = window.WorkLog?.build(steps) || null;'));
 check('The log is part of what the fold hides and is placed before the answer', chat.includes('const hidden = [...items, ...(inner ? [inner] : []), ...(log ? [log] : [])];') && chat.includes('finalEl.insertBefore(log, inner ? inner.nextSibling : finalEl.firstChild);'));
 check('The saved fold brings the log back on reload', /restoreFolds\(conv\)[\s\S]*applyWorkFold\(conv, finalEl, work\)/.test(chat));
+check('A stopped, failed or unanswered turn keeps its log and restores it on reload', chat.includes('keepWorkLog(conv, turn) {') && chat.includes('if (error || aborted || turn.ruleStop) { this.keepWorkLog(conv, turn); return; }') && chat.includes('if (at < 0) { this.keepWorkLog(conv, turn); return; }') && chat.includes('part.entry.workLogKept = true;') && /workLogKept[\s\S]*insertBefore\(log, finalEl\.firstChild\)/.test(chat.slice(chat.indexOf('restoreFolds(conv) {'))));
 check('The live line exports the same rows and diff for edits', line.includes('window.AgentLine = { deed, show, glance, thought, rows, diff };'));
+check('A rule hook and the log share the step failure status, not the shape of its text', chat.includes("const failed = typeof step.failed === 'boolean' ? step.failed : /^Error:/.test(output) || /^Exit code (?!0\\b)/.test(output);") && chat.includes('if (step) step.failed = failed;') && chat.includes('if (step?.changed) saved.args = step.args;'));
 check('The log is styled inside the existing quiet fold', css.includes('.work-log-step') && css.includes('.work-log-diff-row.is-add') && css.includes('prefers-reduced-motion'));
 check('The log has its own step marks, quiet detail wells and smooth opening', css.includes('.work-log-icon.is-run') && css.includes('.work-log-icon.is-edit') && css.includes('.work-log-detail') && css.includes('var(--well-bg)') && css.includes('work-log-open'));
 check('The finished fold carries the step count and the live line pulses', chat.includes("count.className = 'work-fold-count'") && chat.includes('work-live-pulse') && css.includes('.work-fold-count') && css.includes('.work-live-pulse'));

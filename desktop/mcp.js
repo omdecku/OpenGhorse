@@ -1333,7 +1333,9 @@ function formatToolResult(result, serverName, toolName) {
  let text = parts.join('\n\n').trim() || '(no output)';
  if (text.length > 100000) text = `${text.slice(0, 100000)}\n\n[Output truncated at 100,000 characters]`;
  if (result.isError) text = `Error: ${text}`;
- return images.length ? { text, images } : { text };
+ const out = images.length ? { text, images } : { text };
+ if (result.isError) out.failed = true;
+ return out;
 }
 
 function formatResourceResult(result) {
@@ -2002,13 +2004,13 @@ class McpManager {
   try {
    return await this.runWithAuthRetry(serverId, async (server, client) => {
     if (server.disabledTools.includes(toolName)) {
-     return { text: `Error: tool "${toolName}" is disabled on MCP server "${server.name}".` };
+     return { text: `Error: tool "${toolName}" is disabled on MCP server "${server.name}".`, failed: true };
     }
     const raw = await client.callTool(toolName, args, { signal: controller.signal });
     return formatToolResult(raw, server.name, toolName);
    });
   } catch (error) {
-   return { text: `Error: ${error.message || 'MCP tool call failed'}` };
+   return { text: `Error: ${error.message || 'MCP tool call failed'}`, failed: true };
   } finally {
    if (callId) this.calls.delete(callId);
   }
@@ -2023,7 +2025,7 @@ class McpManager {
     return formatResourceResult(raw);
    });
   } catch (error) {
-   return { text: `Error: ${error.message || 'MCP resource read failed'}` };
+   return { text: `Error: ${error.message || 'MCP resource read failed'}`, failed: true };
   } finally {
    if (callId) this.calls.delete(callId);
   }
@@ -2038,7 +2040,7 @@ class McpManager {
     return formatPromptResult(raw);
    });
   } catch (error) {
-   return { text: `Error: ${error.message || 'MCP prompt read failed'}` };
+   return { text: `Error: ${error.message || 'MCP prompt read failed'}`, failed: true };
   } finally {
    if (callId) this.calls.delete(callId);
   }
